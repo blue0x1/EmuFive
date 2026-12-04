@@ -168,6 +168,7 @@ This project contains no PS5 system software and no games. Use only games you ow
 | Taxi Chaos 2 | PS4 Pro | 1.0.17 | Runs, slow (tested without the speed settings) |
 | Human Fall Flat | PS4 Pro | 1.0.17 | Runs, slow (tested without the speed settings) |
 | TEKKEN 3 | PS4 Pro | 1.0.17 | Runs, slow in one test; didn't start in another |
+| Mewgenics | PS4 Pro | 1.0.17 | Playable, 35–45 FPS in game with GPU-shared memory off (drops to about 9 at times); crashes after Play with it on |
 
 </details>
 
@@ -186,7 +187,6 @@ This project contains no PS5 system software and no games. Use only games you ow
 | Wobbly Life | PS4 Pro | 1.0.12 | Menu at 4–60 FPS, then crashes |
 | Astro Bot | PS4 Pro | 1.0.12 | Stuck on the loading screen after picking a save, then runs out of memory |
 | Bionic Bay | PS4 Pro | 1.0.12 | Crashes at start (unsupported screen format) |
-| Mewgenics | PS4 Pro | 1.0.12 | Menu at 20–25 FPS, crashes after Play |
 | Digging a Hole | PS4 Pro | 1.0.12 | Only the UI shows (mesh shaders); crashes at start with GPU-shared memory on |
 | Rat Shaker | PS4 Pro | 1.0.12 | Not enough memory at start |
 | Reanimal | PS4 Pro | 1.0.15 | Menu at 11–15 FPS, runs out of memory when a new game loads |
