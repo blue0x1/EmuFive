@@ -232,7 +232,7 @@ Eksik tüm güncellemeleri kurar (1.0.0 veya 1.0.1'den buna 1.0.2'nin yaklaşık
 
 EmuFive işinize yarıyorsa, projeyi Bitcoin ile destekleyebilirsiniz:
 
-BTC: `bc1q7w5ns9vsguseppllpy609yhwrtq3v56g94mjde`
+BTC: `bc1qurykr6wjwsajpatrsyhmvutz3xy526jumncm4l`
 
 ## Lisans
 

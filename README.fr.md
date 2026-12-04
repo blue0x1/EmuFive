@@ -232,7 +232,7 @@ Elle installe toutes les mises à jour manquantes (depuis la 1.0.0 ou la 1.0.1, 
 
 Si EmuFive vous est utile, vous pouvez soutenir le projet en Bitcoin :
 
-BTC: `bc1q7w5ns9vsguseppllpy609yhwrtq3v56g94mjde`
+BTC: `bc1qurykr6wjwsajpatrsyhmvutz3xy526jumncm4l`
 
 ## Licence
 

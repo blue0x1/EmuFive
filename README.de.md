@@ -232,7 +232,7 @@ Es installiert alle fehlenden Updates (von 1.0.0 oder 1.0.1 aus gehören die Bro
 
 Wenn dir EmuFive nützt, kannst du das Projekt mit Bitcoin unterstützen:
 
-BTC: `bc1q7w5ns9vsguseppllpy609yhwrtq3v56g94mjde`
+BTC: `bc1qurykr6wjwsajpatrsyhmvutz3xy526jumncm4l`
 
 ## Lizenz
 

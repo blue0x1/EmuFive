@@ -242,7 +242,7 @@ sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update 
 
 إذا كان EmuFive مفيدًا لك، يمكنك دعم المشروع بعملة البيتكوين:
 
-BTC: `bc1q7w5ns9vsguseppllpy609yhwrtq3v56g94mjde`
+BTC: `bc1qurykr6wjwsajpatrsyhmvutz3xy526jumncm4l`
 
 ## الرخصة
 
