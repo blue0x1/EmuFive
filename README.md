@@ -169,6 +169,7 @@ This project contains no PS5 system software and no games. Use only games you ow
 | Human Fall Flat | PS4 Pro | 1.0.17 | Runs, slow (tested without the speed settings) |
 | TEKKEN 3 | PS4 Pro | 1.0.17 | Runs, slow in one test; didn't start in another |
 | Mewgenics | PS4 Pro | 1.0.17 | Playable, 35–45 FPS in game with GPU-shared memory off (drops to about 9 at times); crashes after Play with it on |
+| Yin Yang Street | PS4 Slim | 1.0.17 | Playable, 60 FPS |
 
 </details>
 
@@ -194,6 +195,7 @@ This project contains no PS5 system software and no games. Use only games you ow
 | Ghostrunner 2 | PS4 Slim | 1.0.17 | Menu works; in game the screen is black, or very slow with GPU-shared memory off |
 | METAL GEAR SOLID: Peace Walker - Master Collection | PS4 Slim | 1.0.17 | The launcher works; crashes when the game starts (GPU driver) |
 | The Adventures of Elliot: The Millennium Tales | PS4 Pro | 1.0.17 | Reaches the start menu with GPU-shared memory off; the PS4 freezes after the first loading screen of a new game |
+| Rayman Legends Retold | PS4 Slim | 1.0.17 | Stops at start (unsupported compute shader) |
 | Horizon Call of the Mountain | PS4 Pro | 1.0.17 | Can't run: it needs PS VR2 |
 
 </details>
