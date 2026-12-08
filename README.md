@@ -157,8 +157,6 @@ This project contains no PS5 system software and no games. Use only games you ow
 | Mouse P.I. for Hire | PS4 Pro | 1.0.12 | Runs, 4–22 FPS with stutters and crackling sound |
 | Anger Foot | PS4 Pro | 1.0.12 | Runs, about 4 FPS |
 | Another Crab's Treasure | PS4 Pro | 1.0.15 | Runs, 12–17 FPS; graphics artifacts stay on screen |
-| Minecraft Dungeons 2 | PS4 Slim | 1.0.12 | Runs with the internet off, 20–30 FPS |
-| Minecraft Dungeons 2 | PS4 (original) | 1.0.15 | Runs, about 2 FPS; the GPU stopped after 9 min |
 | Dispatch | PS4 Pro | 1.0.15 | Runs, about 35 FPS (45 in the menu), no sound; drops to 11 FPS in fights, then runs out of memory |
 | SteamWorld Build | PS4 Slim | 1.0.15 | Runs, 6–10 FPS; the first start takes about 40 min, later ones about 17 min with Keep compiled shaders |
 | Bendy: Lone Wolf | PS4 Pro | 1.0.17 | Runs, about 21 FPS; some areas are white |

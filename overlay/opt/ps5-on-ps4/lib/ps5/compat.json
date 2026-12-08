@@ -133,13 +133,6 @@
    "result": "Runs, 12–17 FPS; graphics artifacts stay on screen"
   },
   {
-   "title": "Minecraft Dungeons 2",
-   "status": "slow",
-   "console": "PS4 Slim",
-   "version": "1.0.12",
-   "result": "Runs with the internet off, 20–30 FPS"
-  },
-  {
    "title": "SteamWorld Build",
    "status": "slow",
    "console": "PS4 Slim",
