@@ -168,6 +168,7 @@ This project contains no PS5 system software and no games. Use only games you ow
 | TEKKEN 3 | PS4 Pro | 1.0.17 | Runs, slow in one test; didn't start in another |
 | Mewgenics | PS4 Pro | 1.0.17 | Playable, 35–45 FPS in game with GPU-shared memory off (drops to about 9 at times); crashes after Play with it on |
 | Yin Yang Street | PS4 Slim | 1.0.17 | Playable, 60 FPS |
+| The Stanley Parable: Ultra Deluxe | PS4 Slim | 1.0.17 | Runs, about 30 FPS (5–57) |
 
 </details>
 
