@@ -196,6 +196,8 @@ This project contains no PS5 system software and no games. Use only games you ow
 | The Adventures of Elliot: The Millennium Tales | PS4 Pro | 1.0.17 | Reaches the start menu with GPU-shared memory off; the PS4 freezes after the first loading screen of a new game |
 | Rayman Legends Retold | PS4 Slim | 1.0.17 | Stops at start (unsupported compute shader) |
 | Horizon Call of the Mountain | PS4 Pro | 1.0.17 | Can't run: it needs PS VR2 |
+| Balatro | PS4 Slim | 1.0.17 | Stops at start (unsupported audio format) |
+| LEGO Star Wars II: The Original Trilogy | PS4 Slim | 1.0.17 | Stops at start (GPU buffer fill out of range) |
 
 </details>
 
