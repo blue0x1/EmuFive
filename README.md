@@ -175,6 +175,7 @@ This project contains no PS5 system software and no games. Use only games you ow
 | Sea of Stars | PS4 Pro | 1.0.17 | Playable, 40–60 FPS |
 | Christmas Mutilator | PS4 Pro | 1.0.17 | Runs, 5–12 FPS |
 | The Walking Dead: Streets of Survival | PS4 Pro | 1.0.17 | Playable, 40–60 FPS |
+| Jay and Silent Bob: Chronic Blunt Punch | PS4 Pro | 1.0.17 | Playable, 40–60 FPS with small stutters |
 
 </details>
 
