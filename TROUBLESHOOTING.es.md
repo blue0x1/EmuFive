@@ -27,11 +27,11 @@ Los problemas que la gente contó en los [issues](https://github.com/blue0x1/Emu
 
 La mayoría de los «no pasa nada» venían de uno de estos puntos:
 
-- **Misma versión:** `bzImage`, `initramfs.cpio.gz`, `bootargs.txt` y `linux-2048mb.bin` tienen que venir todos de la misma [versión de PS4 Multiboot](https://github.com/blue0x1/ps4-multiboot/releases) (mejor la más nueva). Con archivos mezclados no arranca.
+- **Misma versión:** `bzImage`, `initramfs.cpio.gz`, `bootargs.txt` y `linux-2048mb-gaming.bin` tienen que venir todos de la misma [versión de PS4 Multiboot](https://github.com/blue0x1/ps4-multiboot/releases) (mejor la más nueva). Con archivos mezclados no arranca.
 - **Carpetas en minúsculas:** la PS4 ve `LINUX` y `linux` como carpetas distintas. Las rutas deben ser exactamente `/data/linux/boot/bzImage`, `/data/linux/boot/initramfs.cpio.gz` y `/data/linux/boot/bootargs.txt`.
 - **El nombre exacto del archivo:** `/user/home/ps5-ps4-rootfs.tar.xz`. A veces el navegador lo guarda como `ps5-ps4-rootfs (1).tar.xz`, y entonces el menú no lo encuentra.
 - **Transferencia binaria:** en FileZilla, elige Transferencia → Tipo de transferencia → **Binario** antes de subir. Un archivo subido en modo texto queda dañado. Comprueba que cada archivo en la PS4 tiene el mismo tamaño que en la versión.
-- **Nuestro payload:** usa `linux-2048mb.bin` de PS4 Multiboot (en el firmware 14.02: `linux-2048mb-14.02.bin`). Funciona del firmware 5.05 al 14.02. Otros payloads de Linux no están soportados.
+- **Nuestro payload:** usa `linux-2048mb-gaming.bin` de PS4 Multiboot (en el firmware 14.02: `linux-2048mb-14.02-gaming.bin`). Funciona del firmware 5.05 al 14.02. Otros payloads de Linux no están soportados.
 
 <a id="black-screen-or-no-signal-after-the-payload"></a>
 ## Pantalla negra o «Sin señal» tras el payload

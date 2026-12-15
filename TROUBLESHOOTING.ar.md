@@ -29,11 +29,11 @@
 
 معظم بلاغات «لا يحدث شيء» كان سببها واحداً من هذه:
 
-- **نفس الإصدار:** يجب أن تكون `bzImage` و`initramfs.cpio.gz` و`bootargs.txt` و`linux-2048mb.bin` كلها من نفس [إصدار PS4 Multiboot](https://github.com/blue0x1/ps4-multiboot/releases) (والأحدث أفضل). الملفات المختلطة لا تعمل.
+- **نفس الإصدار:** يجب أن تكون `bzImage` و`initramfs.cpio.gz` و`bootargs.txt` و`linux-2048mb-gaming.bin` كلها من نفس [إصدار PS4 Multiboot](https://github.com/blue0x1/ps4-multiboot/releases) (والأحدث أفضل). الملفات المختلطة لا تعمل.
 - **أسماء المجلدات بأحرف صغيرة:** يرى PS4 أن `LINUX` و`linux` مجلدان مختلفان. يجب أن تكون المسارات بالضبط `/data/linux/boot/bzImage` و`/data/linux/boot/initramfs.cpio.gz` و`/data/linux/boot/bootargs.txt`.
 - **اسم الأرشيف بالضبط:** `/user/home/ps5-ps4-rootfs.tar.xz`. أحياناً يحفظه المتصفح باسم `ps5-ps4-rootfs (1).tar.xz`، وعندها لا تجده القائمة.
 - **النقل الثنائي:** في FileZilla اختر نقل ← نوع النقل ← **ثنائي** قبل الرفع. الملف المرفوع بوضع النص يتلف. تأكد أن حجم كل ملف على PS4 مثل حجمه في الإصدار.
-- **الـ payload الخاص بنا:** استخدم `linux-2048mb.bin` من PS4 Multiboot (على إصدار النظام 14.02: `linux-2048mb-14.02.bin`). يعمل على إصدارات النظام من 5.05 إلى 14.02. ملفات payload أخرى لـ Linux غير مدعومة.
+- **الـ payload الخاص بنا:** استخدم `linux-2048mb-gaming.bin` من PS4 Multiboot (على إصدار النظام 14.02: `linux-2048mb-14.02-gaming.bin`). يعمل على إصدارات النظام من 5.05 إلى 14.02. ملفات payload أخرى لـ Linux غير مدعومة.
 
 <a id="black-screen-or-no-signal-after-the-payload"></a>
 ## شاشة سوداء أو «لا توجد إشارة» بعد الـ payload

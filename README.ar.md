@@ -102,7 +102,7 @@ scripts/build-rootfs.sh    # out/ps5-ps4-rootfs.tar.xz
 
 الخطوات:
 
-1. من [إصدارات PS4 Multiboot](https://github.com/blue0x1/ps4-multiboot/releases)، نزّل `bzImage` و`initramfs.cpio.gz` و`bootargs.txt` و`linux-2048mb.bin`. (لا حاجة إلى `ps4-mesa.tar.xz`: فـ EmuFive يتضمن PS4 Mesa.)
+1. من [إصدارات PS4 Multiboot](https://github.com/blue0x1/ps4-multiboot/releases)، نزّل `bzImage` و`initramfs.cpio.gz` و`bootargs.txt` و`linux-2048mb-gaming.bin`. (لا حاجة إلى `ps4-mesa.tar.xz`: فـ EmuFive يتضمن PS4 Mesa.)
 2. من [إصدارات EmuFive](https://github.com/blue0x1/EmuFive/releases)، نزّل `ps5-ps4-rootfs.tar.xz` (أو ابنِه، راجع [البناء](#building)). احتفظ باسمه: يتعرّف PS4 Multiboot على الأنظمة من خلال `-ps4-rootfs` في الاسم.
 3. شغّل خادم FTP في GoldHEN وانسخ الملفات إلى PS4 (المنفذ 2121):
 
@@ -110,9 +110,9 @@ scripts/build-rootfs.sh    # out/ps5-ps4-rootfs.tar.xz
    |---|---|
    | `bzImage`، `initramfs.cpio.gz`، `bootargs.txt` | `/data/linux/boot/` |
    | `ps5-ps4-rootfs.tar.xz` | `/user/home/` |
-   | `linux-2048mb.bin` | `/data/payloads/` |
+   | `linux-2048mb-gaming.bin` | `/data/payloads/` |
 
-4. شغّل `linux-2048mb.bin` من قائمة الـ payload في GoldHEN.
+4. شغّل `linux-2048mb-gaming.bin` من قائمة الـ payload في GoldHEN.
 
    > **تحلَّ بالصبر:** بعد بدء الـ payload قد يعرض التلفاز **"No signal" أو شاشة سوداء لمدة 1 إلى 2 دقيقة** أثناء بدء Linux. هذا طبيعي.
 

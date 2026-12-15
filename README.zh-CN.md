@@ -92,7 +92,7 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
 
 步骤：
 
-1. 从 [PS4 Multiboot 发布页](https://github.com/blue0x1/ps4-multiboot/releases) 下载 `bzImage`、`initramfs.cpio.gz`、`bootargs.txt` 和 `linux-2048mb.bin`。（不需要 `ps4-mesa.tar.xz`：EmuFive 已内置 PS4 Mesa。）
+1. 从 [PS4 Multiboot 发布页](https://github.com/blue0x1/ps4-multiboot/releases) 下载 `bzImage`、`initramfs.cpio.gz`、`bootargs.txt` 和 `linux-2048mb-gaming.bin`。（不需要 `ps4-mesa.tar.xz`：EmuFive 已内置 PS4 Mesa。）
 2. 从 [EmuFive 发布页](https://github.com/blue0x1/EmuFive/releases) 下载 `ps5-ps4-rootfs.tar.xz`（或者自己构建，见 [构建](#building)）。不要改名：PS4 Multiboot 通过文件名中的 `-ps4-rootfs` 识别系统。
 3. 打开 GoldHEN 的 FTP 服务器，把文件复制到 PS4（端口 2121）：
 
@@ -100,9 +100,9 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
    |---|---|
    | `bzImage`、`initramfs.cpio.gz`、`bootargs.txt` | `/data/linux/boot/` |
    | `ps5-ps4-rootfs.tar.xz` | `/user/home/` |
-   | `linux-2048mb.bin` | `/data/payloads/` |
+   | `linux-2048mb-gaming.bin` | `/data/payloads/` |
 
-4. 在 GoldHEN 的 payload 菜单中运行 `linux-2048mb.bin`。
+4. 在 GoldHEN 的 payload 菜单中运行 `linux-2048mb-gaming.bin`。
 
    > **请耐心等待：** payload 启动后，Linux 启动期间电视可能会 **显示 "No signal" 或黑屏 1 到 2 分钟**。这是正常的。
 

@@ -92,7 +92,7 @@ Você precisa de:
 
 Passos:
 
-1. Nas [versões do PS4 Multiboot](https://github.com/blue0x1/ps4-multiboot/releases), baixe `bzImage`, `initramfs.cpio.gz`, `bootargs.txt` e `linux-2048mb.bin`. (O `ps4-mesa.tar.xz` não é necessário: o EmuFive já inclui o PS4 Mesa.)
+1. Nas [versões do PS4 Multiboot](https://github.com/blue0x1/ps4-multiboot/releases), baixe `bzImage`, `initramfs.cpio.gz`, `bootargs.txt` e `linux-2048mb-gaming.bin`. (O `ps4-mesa.tar.xz` não é necessário: o EmuFive já inclui o PS4 Mesa.)
 2. Nas [versões do EmuFive](https://github.com/blue0x1/EmuFive/releases), baixe `ps5-ps4-rootfs.tar.xz` (ou compile-o, veja [Compilação](#building)). Mantenha o nome: o PS4 Multiboot encontra os sistemas pelo `-ps4-rootfs` que ele contém.
 3. Ligue o servidor FTP do GoldHEN e copie os arquivos para o PS4 (porta 2121):
 
@@ -100,9 +100,9 @@ Passos:
    |---|---|
    | `bzImage`, `initramfs.cpio.gz`, `bootargs.txt` | `/data/linux/boot/` |
    | `ps5-ps4-rootfs.tar.xz` | `/user/home/` |
-   | `linux-2048mb.bin` | `/data/payloads/` |
+   | `linux-2048mb-gaming.bin` | `/data/payloads/` |
 
-4. Execute `linux-2048mb.bin` pelo menu de payloads do GoldHEN.
+4. Execute `linux-2048mb-gaming.bin` pelo menu de payloads do GoldHEN.
 
    > **Tenha paciência:** depois que o payload inicia, a TV pode mostrar **"No signal" ou uma tela preta por 1 a 2 minutos** enquanto o Linux inicia. Isso é normal.
 

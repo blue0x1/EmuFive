@@ -29,11 +29,11 @@ EmuFive 的菜单没有中文，下面的菜单名称用英文写出，括号里
 
 大多数“什么都没发生”的报告都是下面某一点造成的：
 
-- **同一个版本：** `bzImage`、`initramfs.cpio.gz`、`bootargs.txt` 和 `linux-2048mb.bin` 必须都来自同一个 [PS4 Multiboot 版本](https://github.com/blue0x1/ps4-multiboot/releases)（最好是最新版）。混用不同版本的文件无法启动。
+- **同一个版本：** `bzImage`、`initramfs.cpio.gz`、`bootargs.txt` 和 `linux-2048mb-gaming.bin` 必须都来自同一个 [PS4 Multiboot 版本](https://github.com/blue0x1/ps4-multiboot/releases)（最好是最新版）。混用不同版本的文件无法启动。
 - **文件夹名用小写：** PS4 把 `LINUX` 和 `linux` 当作不同的文件夹。路径必须正好是 `/data/linux/boot/bzImage`、`/data/linux/boot/initramfs.cpio.gz` 和 `/data/linux/boot/bootargs.txt`。
 - **压缩包的准确名称：** `/user/home/ps5-ps4-rootfs.tar.xz`。浏览器有时会把它存成 `ps5-ps4-rootfs (1).tar.xz`，这样菜单就找不到它。
 - **二进制传输：** 在 FileZilla 中，上传前选择 传输 → 传输类型 → **二进制**。用文本模式上传的文件会损坏。确认 PS4 上每个文件的大小和发布页上的一样。
-- **我们的 payload：** 使用 PS4 Multiboot 的 `linux-2048mb.bin`（固件 14.02 上用 `linux-2048mb-14.02.bin`）。它支持固件 5.05 到 14.02。不支持其他 Linux payload。
+- **我们的 payload：** 使用 PS4 Multiboot 的 `linux-2048mb-gaming.bin`（固件 14.02 上用 `linux-2048mb-14.02-gaming.bin`）。它支持固件 5.05 到 14.02。不支持其他 Linux payload。
 
 <a id="black-screen-or-no-signal-after-the-payload"></a>
 ## 运行 payload 后黑屏或“无信号”

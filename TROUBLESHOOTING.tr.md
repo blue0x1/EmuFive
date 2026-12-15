@@ -27,11 +27,11 @@
 
 "Hiçbir şey olmuyor" bildirimlerinin çoğu bunlardan birinden çıktı:
 
-- **Aynı sürüm:** `bzImage`, `initramfs.cpio.gz`, `bootargs.txt` ve `linux-2048mb.bin` dosyalarının hepsi aynı [PS4 Multiboot sürümünden](https://github.com/blue0x1/ps4-multiboot/releases) gelmeli (en yenisi en iyisi). Karışık dosyalarla açılmaz.
+- **Aynı sürüm:** `bzImage`, `initramfs.cpio.gz`, `bootargs.txt` ve `linux-2048mb-gaming.bin` dosyalarının hepsi aynı [PS4 Multiboot sürümünden](https://github.com/blue0x1/ps4-multiboot/releases) gelmeli (en yenisi en iyisi). Karışık dosyalarla açılmaz.
 - **Küçük harfli klasör adları:** PS4, `LINUX` ve `linux`'u farklı klasörler olarak görür. Yollar tam olarak `/data/linux/boot/bzImage`, `/data/linux/boot/initramfs.cpio.gz` ve `/data/linux/boot/bootargs.txt` olmalı.
 - **Arşivin tam adı:** `/user/home/ps5-ps4-rootfs.tar.xz`. Tarayıcı bazen onu `ps5-ps4-rootfs (1).tar.xz` diye kaydeder, o zaman menü onu bulamaz.
 - **İkili aktarım:** FileZilla'da yüklemeden önce Aktarım → Aktarım türü → **İkili** seçin. Metin kipinde yüklenen dosya bozulur. PS4'teki her dosyanın sürümdekiyle aynı boyutta olduğunu kontrol edin.
-- **Bizim payload'ımız:** PS4 Multiboot'un `linux-2048mb.bin` dosyasını kullanın (14.02 yazılımında: `linux-2048mb-14.02.bin`). 5.05'ten 14.02'ye kadar yazılımlarda çalışır. Başka Linux payload'ları desteklenmez.
+- **Bizim payload'ımız:** PS4 Multiboot'un `linux-2048mb-gaming.bin` dosyasını kullanın (14.02 yazılımında: `linux-2048mb-14.02-gaming.bin`). 5.05'ten 14.02'ye kadar yazılımlarda çalışır. Başka Linux payload'ları desteklenmez.
 
 <a id="black-screen-or-no-signal-after-the-payload"></a>
 ## Payload'dan sonra siyah ekran veya "Sinyal yok"
