@@ -169,6 +169,12 @@ This project contains no PS5 system software and no games. Use only games you ow
 | Mewgenics | PS4 Pro | 1.0.17 | Playable, 35–45 FPS in game with GPU-shared memory off (drops to about 9 at times); crashes after Play with it on |
 | Yin Yang Street | PS4 Slim | 1.0.17 | Playable, 60 FPS |
 | The Stanley Parable: Ultra Deluxe | PS4 Slim | 1.0.17 | Runs, about 30 FPS (5–57) |
+| Ultros | PS4 Pro | 1.0.17 | Playable, 60 FPS |
+| Lost Ruins | PS4 Pro | 1.0.17 | Playable, 60 FPS with drops into the 50s |
+| Ship of Fools | PS4 Pro | 1.0.17 | Runs, 25–31 FPS |
+| Sea of Stars | PS4 Pro | 1.0.17 | Playable, 40–60 FPS |
+| Christmas Mutilator | PS4 Pro | 1.0.17 | Runs, 5–12 FPS |
+| The Walking Dead: Streets of Survival | PS4 Pro | 1.0.17 | Playable, 40–60 FPS |
 
 </details>
 
@@ -198,6 +204,7 @@ This project contains no PS5 system software and no games. Use only games you ow
 | Horizon Call of the Mountain | PS4 Pro | 1.0.17 | Can't run: it needs PS VR2 |
 | Balatro | PS4 Slim | 1.0.17 | Stops at start (unsupported audio format) |
 | LEGO Star Wars II: The Original Trilogy | PS4 Slim | 1.0.17 | Stops at start (GPU buffer fill out of range) |
+| Castlevania: Belmont's Curse | PS4 Pro | 1.0.17 | Stuck on the loading screen |
 
 </details>
 
