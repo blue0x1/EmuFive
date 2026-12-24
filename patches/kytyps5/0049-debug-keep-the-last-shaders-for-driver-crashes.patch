@@ -1,0 +1,131 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Subject: [PATCH] debug: keep the newest shaders for crashes inside the graphics driver
+
+METAL GEAR SOLID: Peace Walker (PPSA18216) crashes inside Mesa while it reads
+one translated shader (EmuFive issue #76). Mesa only saves shaders it rejects
+with an error, so nothing was left that says which shader it was.
+
+With KYTY_LAST_SHADERS_DIR set, the newest 16 compiled shaders are kept in that
+folder, and pipeline.txt names the ones the driver is working on. It says
+"done" when the driver is through, so a crash leaves "building" there.
+
+diff --git a/src/graphics/host_gpu/renderer/pipeline/pipelineCache.cpp b/src/graphics/host_gpu/renderer/pipeline/pipelineCache.cpp
+index 745fdeea..80298056 100644
+--- a/src/graphics/host_gpu/renderer/pipeline/pipelineCache.cpp
++++ b/src/graphics/host_gpu/renderer/pipeline/pipelineCache.cpp
+@@ -31,8 +31,10 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
++#include <deque>
+ #include <fmt/format.h>
+ #include <limits>
++#include <mutex>
+ #include <ranges>
+ #include <span>
+ #include <spirv-tools/libspirv.hpp>
+@@ -147,6 +149,70 @@ void DumpShader(std::span<const uint32_t> words, const std::string& name) {
+ 	file.Write(words.data(), words.size_bytes());
+ }
+ 
++// EmuFive: a graphics driver that crashes on a shader leaves nothing behind that says which one.
++// With KYTY_LAST_SHADERS_DIR set, the newest 16 compiled shaders are kept there, and pipeline.txt
++// names the shaders the driver is working on ("done" once it is through).
++constexpr size_t LastShadersKept = 16;
++
++const char* LastShadersFolder() {
++	static const char* const folder = [] {
++		const char* value = std::getenv("KYTY_LAST_SHADERS_DIR");
++		return value != nullptr && *value != 0 ? value : nullptr;
++	}();
++	return folder;
++}
++
++void WriteLastShadersFile(const std::string& name, const void* data, size_t size) {
++	const auto path = fmt::format("{}/{}", LastShadersFolder(), name);
++	if (std::FILE* out = std::fopen(path.c_str(), "wb"); out != nullptr) {
++		std::fwrite(data, 1, size, out);
++		std::fclose(out);
++	}
++}
++
++void KeepLastShader(std::span<const uint32_t> words, const std::string& name) {
++	if (LastShadersFolder() == nullptr) {
++		return;
++	}
++	static std::mutex              mutex;
++	static std::deque<std::string> kept;
++	const std::scoped_lock         lock(mutex);
++	WriteLastShadersFile(name, words.data(), words.size_bytes());
++	kept.push_back(name);
++	if (kept.size() > LastShadersKept) {
++		const auto oldest = kept.front();
++		kept.pop_front();
++		if (std::ranges::find(kept, oldest) == kept.end()) {
++			std::remove(fmt::format("{}/{}", LastShadersFolder(), oldest).c_str());
++		}
++	}
++}
++
++// Names the shaders of one pipeline in pipeline.txt while the driver builds it.
++class DriverPipelineNote {
++public:
++	explicit DriverPipelineNote(std::span<const ShaderModule* const> stages) {
++		if (LastShadersFolder() == nullptr) {
++			return;
++		}
++		std::string text = "building\n";
++		for (const auto* stage: stages) {
++			if (stage != nullptr) {
++				text += fmt::format("{} id={:016x}\n",
++				                    ShaderRecompiler::StageName(stage->info.stage), stage->id);
++			}
++		}
++		WriteLastShadersFile("pipeline.txt", text.data(), text.size());
++	}
++	~DriverPipelineNote() {
++		if (LastShadersFolder() != nullptr) {
++			WriteLastShadersFile("pipeline.txt", "done\n", 5);
++		}
++	}
++	DriverPipelineNote(const DriverPipelineNote&)            = delete;
++	DriverPipelineNote& operator=(const DriverPipelineNote&) = delete;
++};
++
+ void ValidateShaderSpirv(const char* stage, uint64_t shader_hash,
+                          const std::vector<uint32_t>& spirv, bool maintenance8_enabled) {
+ 	if (!Config::ShaderValidationEnabled()) {
+@@ -269,6 +335,7 @@ ShaderModule& PipelineCache::CompileModule(Program& program, const ProgramKey& k
+ 
+ 	const auto* stage = ShaderRecompiler::StageName(key.stage);
+ 	DumpShader(result.spirv, fmt::format("{}_{:016x}_{:016x}.spv", stage, key.hash, id));
++	KeepLastShader(result.spirv, fmt::format("{}_{:016x}_{:016x}.spv", stage, key.hash, id));
+ 	ValidateShaderSpirv(stage, key.hash, result.spirv, profile.maintenance8);
+ 	auto& module = program.modules.emplace_back(ShaderModule {
+ 	    .id             = id,
+@@ -1083,6 +1150,7 @@ PipelineCache::Pipeline& PipelineCache::GetGraphicsPipeline(const CommandBuffer&
+ 		Common::DebugCounters::ScopedTimer timer(Common::DebugCounters::Counter::PipelinesCreated,
+ 		                                         Common::DebugCounters::Counter::PipelineCreateNs,
+ 		                                         Common::DebugCounters::Peak::PipelineCreateNs);
++		const DriverPipelineNote note(stages);
+ 		CreatePipelineInternal(m_graphics, pipeline, key, stages, m_driver_cache);
+ 	}
+ 	StorePipeline(key);
+@@ -1110,6 +1178,8 @@ PipelineCache::Pipeline& PipelineCache::GetComputePipeline(const ShaderComputeIn
+ 		Common::DebugCounters::ScopedTimer timer(Common::DebugCounters::Counter::PipelinesCreated,
+ 		                                         Common::DebugCounters::Counter::PipelineCreateNs,
+ 		                                         Common::DebugCounters::Peak::PipelineCreateNs);
++		const ShaderModule* const stages[] = {&module};
++		const DriverPipelineNote  note(stages);
+ 		CreatePipelineInternal(m_graphics, pipeline, module, m_driver_cache);
+ 	}
+ 	CheckpointDriverCache();
+@@ -1121,6 +1191,8 @@ PipelineCache::Pipeline& PipelineCache::GetMeshComputePipeline(const ShaderModul
+ 	auto [iter, inserted] = m_compute_pipelines.try_emplace(module.id);
+ 	auto& pipeline        = iter->second;
+ 	if (inserted) {
++		const ShaderModule* const stages[] = {&module};
++		const DriverPipelineNote  note(stages);
+ 		CreatePipelineInternal(m_graphics, pipeline, module, m_driver_cache);
+ 		CheckpointDriverCache();
+ 	}

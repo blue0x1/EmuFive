@@ -1,0 +1,52 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Subject: [PATCH] graphics: a setting that skips mesh draws on GPUs without mesh shaders
+
+Patch 0044 runs the PS5's mesh programs as compute shaders on the PS4's GPUs.
+Minecraft Dungeons II (PPSA16064) ran at 20-30 FPS while those draws were
+skipped (patch 0008) and dropped to 0 FPS with them (EmuFive issue #108).
+
+KYTY_SKIP_MESH_DRAWS=1 skips them again, for one game: the "Skip mesh draws"
+game setting. The log says how many (at 1, 2, 4, 8... skipped draws).
+
+diff --git a/src/graphics/host_gpu/renderer/pipeline/pipelineCache.cpp b/src/graphics/host_gpu/renderer/pipeline/pipelineCache.cpp
+index eea8ab7c..745fdeea 100644
+--- a/src/graphics/host_gpu/renderer/pipeline/pipelineCache.cpp
++++ b/src/graphics/host_gpu/renderer/pipeline/pipelineCache.cpp
+@@ -29,12 +29,14 @@
+ #include <cctype>
+ #include <chrono>
+ #include <cstdio>
++#include <cstdlib>
+ #include <cstring>
+ #include <fmt/format.h>
+ #include <limits>
+ #include <ranges>
+ #include <span>
+ #include <spirv-tools/libspirv.hpp>
++#include <string_view>
+ #include <utility>
+ #include <vector>
+ #include <xxhash.h>
+@@ -649,6 +651,22 @@ void PipelineCache::GetGraphicsPrograms(const CommandBuffer& command, DrawRender
+ 	}
+ 	const bool mesh_active  = vertex_info[0].logical_stage == ShaderType::Mesh;
+ 	const bool mesh_compute = mesh_active && !m_graphics.mesh_shader_enabled;
++	// EmuFive: KYTY_SKIP_MESH_DRAWS leaves mesh draws out on GPUs without mesh shaders (the "Skip
++	// mesh draws" game setting), for games that are too slow with them run as compute.
++	static const bool skip_mesh_draws = [] {
++		const char* value = std::getenv("KYTY_SKIP_MESH_DRAWS");
++		return value != nullptr && *value != 0 && std::string_view(value) != "0";
++	}();
++	if (mesh_compute && skip_mesh_draws) {
++		static std::atomic<uint32_t> skipped = 0;
++		const auto count = skipped.fetch_add(1, std::memory_order_relaxed) + 1u;
++		FrameTrace::Line("DRAW mesh SKIPPED (setting) shader={:016x}", vertex_params[0].hash);
++		if ((count & (count - 1u)) == 0) {
++			Log::WriteToConsoleAndLog(
++			    fmt::format("Skipped {} mesh draw(s): the Skip mesh draws setting is on.\n", count));
++		}
++		return;
++	}
+ 	if (mesh_compute) {
+ 		// EmuFive: GPUs without mesh shaders (the PS4's GCN GPUs) run the mesh program as a
+ 		// compute shader and draw what it wrote (see MeshComputeHeaderDwords). Draws whose
