@@ -200,6 +200,10 @@ def main():
     shutil.rmtree(system.FAILED_SHADERS, ignore_errors=True)
     os.makedirs(system.FAILED_SHADERS, exist_ok=True)
     os.environ["MESA_SPIRV_FAIL_DUMP_PATH"] = system.FAILED_SHADERS
+    # Patch 0049: when the driver itself crashes, Mesa saves nothing; KytyPS5 keeps the newest shaders.
+    shutil.rmtree(system.LAST_SHADERS, ignore_errors=True)
+    os.makedirs(system.LAST_SHADERS, exist_ok=True)
+    os.environ["KYTY_LAST_SHADERS_DIR"] = system.LAST_SHADERS
     os.environ.update(games.environment(game.key, settings))   # Game settings set by variables.
     os.makedirs(system.DATA_DIR, exist_ok=True)
     os.chdir(work)

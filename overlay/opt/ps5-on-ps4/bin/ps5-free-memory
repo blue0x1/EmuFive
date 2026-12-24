@@ -1,0 +1,36 @@
+#!/bin/sh
+# Copyright (C) 2026 Chokri Hammedi (blue0x1) <https://github.com/blue0x1>
+# After a game closes, makes its memory ready for the next one (ps5-session, through ps5-admin):
+#   - The graphics driver keeps the memory pages a game gave back in a pool of its own. Asking
+#     the kernel to shrink such pools returns them. (Game files kept in memory stay: Linux gives
+#     those up by itself, and they make the next start faster.)
+#   - A big game pushes the rest of the system into the swap file, and Linux reads that back only
+#     when it is touched. It is read back here, when there is room, by turning swap off and on.
+# Prints the numbers before and after, for the log.
+set -u
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+SWAP=/var/lib/ps5-on-ps4/swapfile
+SWAP_MIN_MB=32          # Less than this in swap is not worth it.
+ROOM_MB=1024            # Memory that must be left after reading swap back.
+SECONDS_MAX=30          # The drive is slow: stop after this (swap then simply stays on).
+
+mb() { awk -v k="$1:" '$1 == k { print int($2 / 1024) }' /proc/meminfo; }
+swap_used() { echo $(( $(mb SwapTotal) - $(mb SwapFree) )); }
+state() {
+    # The pool's size, where the kernel shows it (debugfs): pages of 4 KB on the "total" line.
+    pool=$(awk '/^total/ { print int($3 / 256) }' /sys/kernel/debug/ttm/page_pool 2>/dev/null)
+    echo "free $(mb MemFree) MB, available $(mb MemAvailable) MB, in swap $(swap_used) MB${pool:+, graphics pool $pool MB}"
+}
+game_runs() { pgrep -x kyty_emulator > /dev/null; }
+
+game_runs && { echo "ps5-free-memory: a game is running; nothing done"; exit 0; }
+echo "ps5-free-memory: before: $(state)"
+echo 2 > /proc/sys/vm/drop_caches
+used=$(swap_used)
+if [ "$used" -ge "$SWAP_MIN_MB" ] && grep -q "^$SWAP " /proc/swaps &&
+        [ $(( $(mb MemAvailable) - used )) -ge "$ROOM_MB" ] && ! game_runs; then
+    timeout "$SECONDS_MAX" swapoff "$SWAP" || echo "ps5-free-memory: swap was not read back completely"
+    # On again whatever happened: it is the safety net for the next game.
+    grep -q "^$SWAP " /proc/swaps || swapon "$SWAP" || echo "ps5-free-memory: swap could not be turned on again"
+fi
+echo "ps5-free-memory: after: $(state)"

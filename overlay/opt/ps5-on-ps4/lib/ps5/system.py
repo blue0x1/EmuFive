@@ -4,6 +4,7 @@ sound, storage, saves, logs and the few things that need root (through ps5-admin
 
 import errno
 import glob
+import hashlib
 import json
 import os
 import queue
@@ -33,6 +34,8 @@ GAME_LOG = os.path.expanduser("~/kytyps5.log")
 FAILED_SHADERS = os.path.expanduser("~/kytyps5-failed-shaders")
 ADMIN = "/opt/ps5-on-ps4/bin/ps5-admin"
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+# The newest shaders KytyPS5 gave the graphics driver (patch 0049), in memory, not on the drive.
+LAST_SHADERS = os.path.join(RUNTIME, "ps5-last-shaders")
 BROWSER_APP = os.path.join(RUNTIME, "ps5-browser-app")   # Media's app for the next browser start.
 
 
@@ -67,6 +70,7 @@ class Game:
         self.title = os.path.basename(path.rstrip("/"))
         self.title_id = ""
         self.version = ""
+        self.file = image_file(path) or path    # What is copied or deleted: the .exfat file.
         self.zar = os.path.isfile(path) and path.lower().endswith(".zar")
         self.sys_dir = os.path.join(path, "sce_sys")
         try:
@@ -104,7 +108,90 @@ def find_games(folder):
         if os.path.isfile(os.path.join(path, "eboot.bin")) or (
                 os.path.isfile(path) and entry.lower().endswith(".zar")):
             games.append(path)
+        elif entry.lower().endswith(".exfat") and os.path.isfile(path):
+            games += IMAGES.games(path)
+        elif os.path.isdir(path) and not path.startswith(PC_MOUNT):    # PS5/PPSA01234/PPSA01234.exfat.
+            try:
+                inside = sorted(os.listdir(path), key=str.lower)
+            except OSError:
+                continue
+            for name in inside:
+                if name.lower().endswith(".exfat") and os.path.isfile(os.path.join(path, name)):
+                    games += IMAGES.games(os.path.join(path, name))
     return games
+
+
+class Images:
+    """Games kept as one .exfat file. ps5-image (root) opens such a file as a read-only folder in
+    FOLDER; that takes a moment on a slow drive, so it is done in the background and the game is
+    in the list at the next look."""
+    FOLDER = "/run/ps5-images"
+    PLACES = ("/media/ps5-usb/", "/media/ps4-drive/", "/home/ps5/PS5/")
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.opening = set()
+        self.failed = {}            # File: (size, time) when it could not be opened.
+        self.hold_until = 0.0       # No opening while the USB drive is ejected.
+
+    def folder(self, path):
+        return os.path.join(self.FOLDER, hashlib.sha1(os.fsencode(os.path.realpath(path))).hexdigest()[:16])
+
+    def games(self, path):
+        """The game folders in an image; none (and it is opened in the background) at first."""
+        folder = self.folder(path)
+        if mounted(folder):
+            if os.path.isfile(os.path.join(folder, "eboot.bin")):
+                return [folder]
+            try:
+                names = sorted(os.listdir(folder), key=str.lower)
+            except OSError:
+                return []
+            return [os.path.join(folder, n) for n in names
+                    if os.path.isfile(os.path.join(folder, n, "eboot.bin"))]
+        if not os.path.realpath(path).startswith(self.PLACES):
+            return []               # A PC share: the kernel cannot open a file on it as a disk.
+        try:
+            info = os.stat(path)
+        except OSError:
+            return []
+        stamp = (info.st_size, info.st_mtime)
+        with self.lock:
+            if (path in self.opening or self.failed.get(path) == stamp or
+                    time.monotonic() < self.hold_until):
+                return []
+            self.opening.add(path)
+        threading.Thread(target=self._open, args=(path, stamp), daemon=True).start()
+        return []
+
+    def _open(self, path, stamp):
+        code, _, err = admin("image", "mount", path, timeout=60)
+        with self.lock:
+            self.opening.discard(path)
+            if code == 0:
+                self.failed.pop(path, None)
+            else:
+                self.failed[path] = stamp
+        if code != 0:
+            print(f"EmuFive: {os.path.basename(path)}: {err.strip()}", flush=True)
+
+    def hold(self, seconds):
+        with self.lock:
+            self.hold_until = time.monotonic() + seconds
+
+
+IMAGES = Images()
+
+
+def image_file(path):
+    """The .exfat file a game folder comes from, or None for any other game."""
+    if not path.startswith(Images.FOLDER + "/"):
+        return None
+    try:
+        with open(os.path.join(Images.FOLDER, path.split("/")[3] + ".path"), encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
 
 
 # --------------------------------------------------------------------------------------------
@@ -722,7 +809,7 @@ class CopyCancelled(Exception):
 
 
 def copy_game(source, progress=None, cancel=None):
-    """Copies a game (a folder or a .zar file) into LOCAL_GAMES, through a .part name so a stopped
+    """Copies a game (a folder, or a .zar or .exfat file) into LOCAL_GAMES, through a .part name so a stopped
     copy never looks like a game. progress(done, total) is called as it goes; cancel() returning
     True stops it (the part is removed). Returns the new path; raises OSError, or CopyCancelled."""
     name = os.path.basename(source.rstrip("/"))
@@ -780,6 +867,9 @@ def delete_local_game(path):
     real = os.path.realpath(path)
     if os.path.dirname(real) != os.path.realpath(LOCAL_GAMES):
         raise OSError("Only games copied to the EmuFive disk can be deleted here.")
+    if real.lower().endswith(".exfat"):
+        IMAGES.hold(5)
+        admin("image", "drop", real)
     if os.path.isdir(real):
         shutil.rmtree(real)
     else:
@@ -1100,6 +1190,20 @@ def clear_logs():
         return False
 
 
+def copy_last_shaders(folder):
+    """When the last game stopped inside the graphics driver, copies the shaders it was working on
+    to folder/last-shaders. Returns how many files."""
+    try:
+        with open(os.path.join(LAST_SHADERS, "pipeline.txt"), encoding="utf-8") as f:
+            if not f.read().startswith("building"):
+                return 0
+        target = os.path.join(folder, "last-shaders")
+        shutil.copytree(LAST_SHADERS, target, dirs_exist_ok=True)
+        return len(os.listdir(target))
+    except OSError:
+        return 0
+
+
 def copy_logs_to_usb():
     if not mounted(USB_MOUNT):
         return False, "Plug in a USB drive first."
@@ -1115,6 +1219,7 @@ def copy_logs_to_usb():
             for name in os.listdir(FAILED_SHADERS):
                 shutil.copy(os.path.join(FAILED_SHADERS, name), target)
                 copied += 1
+        copied += copy_last_shaders(target)
     except OSError as error:
         return False, f"Copy failed: {error}"
     return True, f"{copied} log files copied to PS5-logs on the USB drive."
@@ -1515,6 +1620,7 @@ def set_timezone(zone):
 
 
 def eject_usb():
+    IMAGES.hold(15)
     code, out, err = admin("eject")
     return code == 0, (err or out).strip() or ("You can unplug the USB drive." if code == 0 else "")
 

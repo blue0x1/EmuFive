@@ -6686,6 +6686,15 @@
 "it": "Premi OPTIONS su un gioco per attivare o disattivare queste due opzioni solo per quel gioco. Teardown va più veloce senza, quindi lì partono disattivate.",
 "pt": "Pressione OPTIONS em um jogo para ligar ou desligar estas duas opções só nesse jogo. Teardown roda mais rápido sem elas, então começam desligadas nele."
 },
+"Skip mesh draws": {
+"ar": "تخطي رسومات Mesh",
+"fr": "Ignorer les dessins mesh",
+"tr": "Mesh çizimlerini atla",
+"es": "Omitir dibujos mesh",
+"de": "Mesh-Zeichnungen überspringen",
+"it": "Salta i disegni mesh",
+"pt": "Pular desenhos mesh"
+},
 "Garlic GPU memory": {
 "ar": "ذاكرة GPU من نوع Garlic",
 "fr": "Mémoire GPU Garlic",

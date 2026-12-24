@@ -132,6 +132,9 @@ GAME_OPTIONS = [
     # Patch 0047: GPU-only game memory is write-combined and not snooped (Garlic), as the PS4's own
     # system maps GPU data; faster GPU reads, slow CPU reads. Off by default, try it per game.
     ("garlic_memory", "Garlic GPU memory", {"KYTY_GARLIC_MEMORY": "1"}),
+    # Patch 0048: leaves out the draws that need mesh shaders, which the PS4's GPU lacks. Some
+    # objects are missing, but games that are very slow with them get fast (Minecraft Dungeons II).
+    ("skip_mesh_draws", "Skip mesh draws", {"KYTY_SKIP_MESH_DRAWS": "1"}),
     # KytyPS5 answers the game's PSN sign-in checks as if a user were signed in.
     ("emulate_psn", "Simulated PSN sign-in", ["--emulate-psn"]),
 ]

@@ -101,6 +101,7 @@ def save(record, result=None, log=True):
         f.write("\n".join(details(record, result)) + "\n")
     if log and os.path.isfile(system.GAME_LOG):
         shutil.copy(system.GAME_LOG, os.path.join(folder, "kytyps5.log"))
+        system.copy_last_shaders(folder)
     _prune()
     usb = None
     if system.mounted(system.USB_MOUNT):

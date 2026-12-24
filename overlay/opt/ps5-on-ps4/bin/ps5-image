@@ -1,0 +1,74 @@
+#!/bin/sh
+# Copyright (C) 2026 Chokri Hammedi (blue0x1) <https://github.com/blue0x1>
+# PS5 games kept as one .exfat file (an exFAT disk image): opens the file read-only at
+# /run/ps5-images/<id>, where it is a game folder like any other. <id> is made from the file's
+# path, and <id>.path holds that path. Run as root, by ps5-admin and ps5-usb-mount.
+#   ps5-image mount FILE     open an image; prints its folder
+#   ps5-image drop PATH      close an image, or every image under a folder
+#   ps5-image letgo PATH     the same, even while files in it are open (the drive was pulled out)
+set -u
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C
+IMAGES=/run/ps5-images
+
+die() { echo "$*" >&2; exit 1; }
+
+is_mounted() { grep -q " $1 " /proc/mounts; }
+
+open_image() {
+    file=$(realpath -e -- "$1" 2>/dev/null) || die "No such file: $1"
+    # Only from the places games are kept in.
+    case "$file" in
+        /media/ps5-usb/*|/media/ps4-drive/*|/home/ps5/PS5/*) ;;
+        *) die "Not in a games folder: $file" ;;
+    esac
+    [ -f "$file" ] || die "Not a file: $file"
+    [ "$(dd if="$file" bs=1 skip=3 count=8 2>/dev/null)" = "EXFAT   " ] || die "Not an exFAT image: $file"
+    # The size the file system says it has: a copy that was cut short is smaller.
+    sectors=$(od -An -t u8 -j 72 -N 8 "$file" | tr -d ' ')
+    shift_=$(od -An -t u1 -j 108 -N 1 "$file" | tr -d ' ')
+    [ "$shift_" -ge 9 ] && [ "$shift_" -le 12 ] || die "Not an exFAT image: $file"
+    [ "$(stat -c %s "$file")" -ge $((sectors << shift_)) ] || die "The file is not complete, copy it again: $file"
+    id=$(printf '%s' "$file" | sha1sum | cut -c1-16)
+    mnt="$IMAGES/$id"
+    if ! is_mounted "$mnt"; then
+        mkdir -p "$mnt"
+        printf '%s' "$file" > "$mnt.path"
+        dev=$(losetup -f --show -r "$file") || die "No loop device for $file"
+        # Without direct I/O the game's data would be in memory twice. Not every drive can do it.
+        losetup --direct-io=on "$dev" 2>/dev/null
+        if ! mount -t exfat -o ro,nosuid,nodev,uid=1000,gid=1000,fmask=0022,dmask=0022 "$dev" "$mnt"; then
+            losetup -d "$dev"
+            rmdir "$mnt"; rm -f "$mnt.path"
+            die "The image could not be opened: $file"
+        fi
+        losetup -d "$dev"       # The kernel frees it when the image is closed.
+    fi
+    echo "$mnt"
+}
+
+close_images() {    # PATH [umount options]
+    what="${1%/}"; shift
+    left=0
+    for note in "$IMAGES"/*.path; do
+        [ -f "$note" ] || continue
+        file=$(cat "$note")
+        case "$file" in "$what"|"$what"/*) ;; *) continue ;; esac
+        mnt="${note%.path}"
+        if is_mounted "$mnt" && ! umount "$@" "$mnt" 2>/dev/null; then
+            left=1
+            continue
+        fi
+        rmdir "$mnt" 2>/dev/null
+        rm -f "$note"
+    done
+    return $left
+}
+
+[ -n "${2:-}" ] || die "usage: ps5-image mount FILE | drop PATH | letgo PATH"
+case "$1" in
+mount) open_image "$2" ;;
+drop)  close_images "$2" || die "A game from this place is still open." ;;
+letgo) close_images "$2" -l ;;
+*)     die "usage: ps5-image mount FILE | drop PATH | letgo PATH" ;;
+esac

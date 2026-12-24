@@ -11,6 +11,8 @@ action="$1" dev="$2"
 # next drive plugged in was not mounted. systemd-run does it outside udev, like
 # systemd-mount.
 let_go() {
+    # The games opened from .exfat files on it go first.
+    /opt/ps5-on-ps4/bin/ps5-image letgo "$MNT" 2>/dev/null
     systemd-umount "$MNT" 2>/dev/null && return 0
     systemd-run --quiet --wait --collect umount -l "$MNT" 2>/dev/null
 }

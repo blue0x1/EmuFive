@@ -316,6 +316,11 @@ def round_mask(w, h, radius, width=0):
     return mask
 
 
+def kept_mask(w, h, radius):
+    """A filled round_mask, made once and kept (only to cut pictures with, never to change)."""
+    return _keep(("round mask", w, h, radius), lambda: round_mask(w, h, radius))
+
+
 def circle_mask(size):
     """A white mask (alpha) of a circle `size` pixels across, with a smooth edge."""
     return _keep(("circle mask", size), lambda: _smooth((size, size), lambda big, k: pygame.draw.circle(
@@ -782,7 +787,7 @@ def draw_hints(c, hints, x=64, y=None, soft=None, dim=None):
 def rounded_image(surface, size_px, radius_px):
     """A copy of `surface` scaled to a square of size_px with rounded corners."""
     tile = pygame.transform.smoothscale(surface, (size_px, size_px)).convert_alpha()
-    tile.blit(round_mask(size_px, size_px, radius_px), (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    tile.blit(kept_mask(size_px, size_px, radius_px), (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
     return tile
 
 
