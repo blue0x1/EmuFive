@@ -32,6 +32,20 @@
    "result": "Playable, stable 60 FPS"
   },
   {
+   "title": "God of War Sons of Sparta",
+   "status": "slow",
+   "console": "PS4 Slim",
+   "version": "1.0.6",
+   "result": "Runs, 20–30 FPS, unstable"
+  },
+  {
+   "title": "Golfing Over It with Alva Majo",
+   "status": "works",
+   "console": "PS4 Slim",
+   "version": "1.0.6",
+   "result": "Playable"
+  },
+  {
    "title": "My Little Puppy",
    "status": "slow",
    "console": "PS4 Slim",
@@ -46,6 +60,13 @@
    "result": "Playable"
   },
   {
+   "title": "Mundaun",
+   "status": "slow",
+   "console": "PS4 Pro",
+   "version": "1.0.8",
+   "result": "Runs; colours are wrong (too bright, shifted) and menus stutter"
+  },
+  {
    "title": "Animal Well",
    "status": "works",
    "console": "PS4 Pro",
@@ -58,6 +79,13 @@
    "console": "PS4 Pro",
    "version": "1.0.9",
    "result": "Runs, 9–12 FPS in game (about 20 in light scenes) with GPU-shared memory"
+  },
+  {
+   "title": "Teardown",
+   "status": "slow",
+   "console": "PS4 Slim",
+   "version": "1.0.9",
+   "result": "Runs, about 15 FPS on small maps, 1–4 on large maps"
   },
   {
    "title": "Invincible VS",
@@ -126,6 +154,20 @@
    "result": "Runs, 20–30 FPS with stutters; a portal glow stays on screen"
   },
   {
+   "title": "Mouse P.I. for Hire",
+   "status": "slow",
+   "console": "PS4 Pro",
+   "version": "1.0.12",
+   "result": "Runs, 4–22 FPS with stutters and crackling sound"
+  },
+  {
+   "title": "Anger Foot",
+   "status": "slow",
+   "console": "PS4 Pro",
+   "version": "1.0.12",
+   "result": "Runs, about 4 FPS"
+  },
+  {
    "title": "Another Crab's Treasure",
    "status": "slow",
    "console": "PS4 Pro",
@@ -133,11 +175,147 @@
    "result": "Runs, 12–17 FPS; graphics artifacts stay on screen"
   },
   {
+   "title": "Dispatch",
+   "status": "slow",
+   "console": "PS4 Pro",
+   "version": "1.0.15",
+   "result": "Runs, about 35 FPS (45 in the menu), no sound; drops to 11 FPS in fights, then runs out of memory"
+  },
+  {
    "title": "SteamWorld Build",
    "status": "slow",
    "console": "PS4 Slim",
    "version": "1.0.15",
    "result": "Runs, 6–10 FPS; the first start takes about 40 min, later ones about 17 min with Keep compiled shaders"
+  },
+  {
+   "title": "Bendy: Lone Wolf",
+   "status": "slow",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Runs, about 21 FPS; some areas are white"
+  },
+  {
+   "title": "Poppy Playtime: Chapter 1",
+   "status": "works",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Playable to the end, 15–20 FPS with the speed settings on"
+  },
+  {
+   "title": "NINJA GAIDEN: Ragebound",
+   "status": "works",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Playable, 53 FPS"
+  },
+  {
+   "title": "Poppy Playtime: Chapter 4",
+   "status": "slow",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Runs, about 29 FPS (7–55)"
+  },
+  {
+   "title": "Taxi Chaos 2",
+   "status": "slow",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Runs, slow (tested without the speed settings)"
+  },
+  {
+   "title": "Human Fall Flat",
+   "status": "slow",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Runs, slow (tested without the speed settings)"
+  },
+  {
+   "title": "TEKKEN 3",
+   "status": "slow",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Runs, slow in one test; didn't start in another"
+  },
+  {
+   "title": "Mewgenics",
+   "status": "works",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Playable, 35–45 FPS in game with GPU-shared memory off (drops to about 9 at times); crashes after Play with it on"
+  },
+  {
+   "title": "Yin Yang Street",
+   "status": "works",
+   "console": "PS4 Slim",
+   "version": "1.0.17",
+   "result": "Playable, 60 FPS"
+  },
+  {
+   "title": "The Stanley Parable: Ultra Deluxe",
+   "status": "slow",
+   "console": "PS4 Slim",
+   "version": "1.0.17",
+   "result": "Runs, about 30 FPS (5–57)"
+  },
+  {
+   "title": "Ultros",
+   "status": "works",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Playable, 60 FPS"
+  },
+  {
+   "title": "Lost Ruins",
+   "status": "works",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Playable, 60 FPS with drops into the 50s"
+  },
+  {
+   "title": "Ship of Fools",
+   "status": "slow",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Runs, 25–31 FPS"
+  },
+  {
+   "title": "Sea of Stars",
+   "status": "works",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Playable, 40–60 FPS"
+  },
+  {
+   "title": "Christmas Mutilator",
+   "status": "slow",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Runs, 5–12 FPS"
+  },
+  {
+   "title": "The Walking Dead: Streets of Survival",
+   "status": "works",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Playable, 40–60 FPS"
+  },
+  {
+   "title": "Jay and Silent Bob: Chronic Blunt Punch",
+   "status": "works",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Playable, 40–60 FPS with small stutters"
+  },
+  {
+   "title": "Castlevania Dominus Collection",
+   "status": "works",
+   "console": "PS4 Pro",
+   "version": "1.0.18",
+   "result": "Playable, 50–60 FPS",
+   "title_ids": [
+    "PPSA15645"
+   ]
   },
   {
    "title": "DRAGON BALL: Sparking! ZERO",
@@ -161,8 +339,8 @@
    "title": "Need for Speed Unbound",
    "status": "broken",
    "console": "PS4 Slim",
-   "version": "1.0.6",
-   "result": "Crashes at start (unsupported depth copy)"
+   "version": "1.0.17",
+   "result": "Crashes at start (unsupported depth copy); reaches the title screen only with test patches"
   },
   {
    "title": "V Rising",
@@ -191,6 +369,111 @@
    "console": "PS4 Slim",
    "version": "1.0.10",
    "result": "Stuck on its intro video, no menu"
+  },
+  {
+   "title": "Wobbly Life",
+   "status": "broken",
+   "console": "PS4 Pro",
+   "version": "1.0.12",
+   "result": "Menu at 4–60 FPS, then crashes"
+  },
+  {
+   "title": "Astro Bot",
+   "status": "broken",
+   "console": "PS4 Pro",
+   "version": "1.0.12",
+   "result": "Stuck on the loading screen after picking a save, then runs out of memory"
+  },
+  {
+   "title": "Bionic Bay",
+   "status": "broken",
+   "console": "PS4 Pro",
+   "version": "1.0.12",
+   "result": "Crashes at start (unsupported screen format)"
+  },
+  {
+   "title": "Digging a Hole",
+   "status": "broken",
+   "console": "PS4 Pro",
+   "version": "1.0.12",
+   "result": "Only the UI shows (mesh shaders); crashes at start with GPU-shared memory on"
+  },
+  {
+   "title": "Rat Shaker",
+   "status": "broken",
+   "console": "PS4 Pro",
+   "version": "1.0.12",
+   "result": "Not enough memory at start"
+  },
+  {
+   "title": "Reanimal",
+   "status": "broken",
+   "console": "PS4 Pro",
+   "version": "1.0.15",
+   "result": "Menu at 11–15 FPS, runs out of memory when a new game loads"
+  },
+  {
+   "title": "Tokyo Xtreme Racer",
+   "status": "broken",
+   "console": "PS4 Slim",
+   "version": "1.0.17",
+   "result": "Crashes at start"
+  },
+  {
+   "title": "Ghostrunner 2",
+   "status": "broken",
+   "console": "PS4 Slim",
+   "version": "1.0.17",
+   "result": "Menu works; in game the screen is black, or very slow with GPU-shared memory off"
+  },
+  {
+   "title": "METAL GEAR SOLID: Peace Walker - Master Collection",
+   "status": "broken",
+   "console": "PS4 Slim",
+   "version": "1.0.17",
+   "result": "The launcher works; crashes when the game starts (GPU driver)"
+  },
+  {
+   "title": "The Adventures of Elliot: The Millennium Tales",
+   "status": "broken",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Reaches the start menu with GPU-shared memory off; the PS4 freezes after the first loading screen of a new game"
+  },
+  {
+   "title": "Rayman Legends Retold",
+   "status": "broken",
+   "console": "PS4 Slim",
+   "version": "1.0.17",
+   "result": "Stops at start (unsupported compute shader)"
+  },
+  {
+   "title": "Horizon Call of the Mountain",
+   "status": "broken",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Can't run: it needs PS VR2"
+  },
+  {
+   "title": "Balatro",
+   "status": "broken",
+   "console": "PS4 Slim",
+   "version": "1.0.17",
+   "result": "Stops at start (unsupported audio format)"
+  },
+  {
+   "title": "LEGO Star Wars II: The Original Trilogy",
+   "status": "broken",
+   "console": "PS4 Slim",
+   "version": "1.0.17",
+   "result": "Stops at start (GPU buffer fill out of range)"
+  },
+  {
+   "title": "Castlevania: Belmont's Curse",
+   "status": "broken",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Stuck on the loading screen"
   }
  ]
 }

@@ -17,6 +17,7 @@ TITLE_IDS = {
     "Invincible VS": ["PPSA30568"],
     "DRAGON BALL: Sparking! ZERO": ["PPSA15210", "PPSA15211"],
     "Plants vs. Zombies: Replanted": ["PPSA29802"],
+    "Castlevania Dominus Collection": ["PPSA15645"],
 }
 
 
