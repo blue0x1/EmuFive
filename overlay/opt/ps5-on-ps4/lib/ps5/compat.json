@@ -318,6 +318,13 @@
    ]
   },
   {
+   "title": "Triangle Strategy",
+   "status": "slow",
+   "console": "PS4 Pro",
+   "version": "1.0.17",
+   "result": "Runs, 5–10 FPS"
+  },
+  {
    "title": "DRAGON BALL: Sparking! ZERO",
    "status": "broken",
    "console": "PS4 Pro",

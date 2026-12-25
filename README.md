@@ -178,6 +178,7 @@ This project contains no PS5 system software and no games. Use only games you ow
 | The Walking Dead: Streets of Survival | PS4 Pro | 1.0.17 | Playable, 40–60 FPS |
 | Jay and Silent Bob: Chronic Blunt Punch | PS4 Pro | 1.0.17 | Playable, 40–60 FPS with small stutters |
 | Castlevania Dominus Collection | PS4 Pro | 1.0.18 | Playable, 50–60 FPS |
+| Triangle Strategy | PS4 Pro | 1.0.17 | Runs, 5–10 FPS |
 
 </details>
 
