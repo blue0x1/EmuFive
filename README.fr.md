@@ -131,6 +131,7 @@ Quelque chose ne marche pas ? Voir [Dépannage](TROUBLESHOOTING.fr.md) : les sol
 - **Clé ou disque USB :** le dossier `PS5` à la racine (exFAT de préférence ; NTFS fonctionne aussi).
 - **Disque de la PS4 :** `/user/home/PS5`, copié avec le FTP de GoldHEN (pas quand EmuFive lui-même est sur un disque USB).
 - **Un PC :** un dossier partagé sous Windows ou Linux. Dans Paramètres, activez **Utiliser les jeux du PC**, indiquez l'adresse, le partage et l'identifiant, puis Connecter.
+- **Images `.exfat` :** un jeu gardé dans un seul fichier `.exfat` fonctionne depuis la clé USB et le disque de la PS4, pas depuis un PC.
 
 <a id="games"></a>
 ## Jeux
@@ -186,13 +187,14 @@ Vous avez testé un jeu ? Ouvrez une [issue](https://github.com/blue0x1/EmuFive/
 <a id="changelog"></a>
 ## Journal des modifications
 
-### 1.0.17 (2026-11-27)
+### 1.0.18 (2026-12-25)
 
-- Les thèmes Clair et Minuit fonctionnent désormais dans la nouvelle disposition de l'écran d'accueil et toutes ses pages, et le clavier à l'écran suit aussi le thème.
-- Le partage s'ouvre tout de suite (il prenait plus de dix secondes) et son texte est lisible dans tous les thèmes.
-- Avatars animés : des emoji animés, ou vos propres photos et GIF depuis une clé USB ou le dossier partagé du PC (Mes images ; les GIF bougent). Paramètres, Apparence peut arrêter le mouvement.
-- Le navigateur Internet a le nouveau look, dans votre thème et votre couleur d'accent.
-- Les avatars dessins et photos qui ne se chargent pas sont remplacés par de nouveaux.
+- **Les jeux 3D tournent plus vite.** L'émulateur répartit son travail sur plus de cœurs du processeur de la PS4. Sur une PS4 Pro : DREDGE 30–43 IPS, Teardown environ 18, Invincible VS 16–20 à l'arrêt en combat et 10–13 en action.
+- **Netteté de l'image** pour les jeux Unreal (60 %, 80 % ou 100 %, dans les réglages du jeu) : plus bas, c'est plus rapide et demande moins de mémoire. Testé avec Invincible VS.
+- L'écran d'accueil démarre plus vite, et les jeux et les fonds changent plus vite.
+- Les triches s'activent et se désactivent pendant le jeu (bouton PS > Triches).
+- La mémoire est libérée après la fermeture d'un jeu.
+- Nouveau, dites-nous ce que ça donne : les jeux en images `.exfat` (clé USB et disque de la PS4), et **Ignorer les dessins mesh** dans les réglages du jeu, pour les jeux qui se bloquent sur les mesh shaders de la PS5.
 
 Pour mettre à jour depuis la 1.0.3 ou avant, lancez la mise à jour une fois à la main, car l'ancienne mise à jour du logiciel n'y arrive pas : activez SSH dans les Paramètres, connectez-vous avec `ssh ps5@<adresse de la PS4>` (mot de passe `ps5` si vous ne l'avez pas changé) et lancez
 
@@ -200,7 +202,7 @@ Pour mettre à jour depuis la 1.0.3 ou avant, lancez la mise à jour une fois à
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Elle installe toutes les mises à jour manquantes (depuis la 1.0.0 ou la 1.0.1, cela inclut les paquets du navigateur de la 1.0.2, environ 110 Mo), puis redémarrez depuis l'écran d'accueil. À partir de la 1.0.4, la mise à jour du logiciel dans les Paramètres fonctionne. Les nouvelles installations utilisent le `ps5-ps4-rootfs.tar.xz` de la version 1.0.17.
+Elle installe toutes les mises à jour manquantes (depuis la 1.0.0 ou la 1.0.1, cela inclut les paquets du navigateur de la 1.0.2, environ 110 Mo), puis redémarrez depuis l'écran d'accueil. À partir de la 1.0.4, la mise à jour du logiciel dans les Paramètres fonctionne. Les nouvelles installations utilisent le `ps5-ps4-rootfs.tar.xz` de la version 1.0.18.
 
 ## Organisation du projet
 

@@ -131,6 +131,7 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
 - **USB 驱动器：** 驱动器根目录的 `PS5` 文件夹（最好是 exFAT；NTFS 也可以）。
 - **PS4 硬盘：** `/user/home/PS5`，用 GoldHEN FTP 复制进去（EmuFive 本身装在 USB 驱动器上时不可用）。
 - **电脑：** Windows 或 Linux 上的共享文件夹。在设置中打开 **Use games from PC**（使用电脑上的游戏），填写地址、共享和登录信息，然后 Connect（连接）。
+- **`.exfat` 镜像：** 保存为单个 `.exfat` 文件的游戏可以从 USB 驱动器和 PS4 硬盘运行，不能从电脑运行。
 
 <a id="games"></a>
 ## 游戏
@@ -186,13 +187,14 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
 <a id="changelog"></a>
 ## 更新日志
 
-### 1.0.17 (2026-11-27)
+### 1.0.18 (2026-12-25)
 
-- 浅色和午夜主题现在可用于新的主屏幕布局及其所有页面，屏幕键盘也会跟随主题。
-- 分享页面会立即打开（之前要十秒以上），文字在所有主题下都清晰可读。
-- 动态头像：动态表情，或来自 U 盘或电脑共享文件夹的你自己的照片和 GIF（我的图片；GIF 会动）。可在设置的外观中关闭动画。
-- 互联网浏览器采用新外观，使用你的主题和强调色。
-- 加载失败的卡通和照片头像会自动换成新的。
+- **3D 游戏运行更快。** 模拟器把工作分配到 PS4 处理器的更多核心上。在 PS4 Pro 上：DREDGE 30–43 FPS，Teardown 约 18 FPS，Invincible VS 战斗中站立时 16–20 FPS、动作时 10–13 FPS。
+- 为虚幻引擎游戏新增 **Picture sharpness**（画面清晰度，60%、80% 或 100%，在游戏的设置中）：数值越低越快，占用内存也越少。已用 Invincible VS 测试。
+- 主屏幕启动更快，切换游戏和背景也更快。
+- 游戏过程中可以打开和关闭金手指（PS 键 > Cheats）。
+- 关闭游戏后会释放内存。
+- 新功能，欢迎反馈效果：`.exfat` 镜像格式的游戏（USB 驱动器和 PS4 硬盘），以及游戏设置中的 **Skip mesh draws**（跳过 mesh 绘制），用于卡在 PS5 mesh shader 上的游戏。
 
 从 1.0.3 或更早版本更新时，旧的软件更新无法完成，请手动启动一次：在设置中打开 SSH，用 `ssh ps5@<PS4 地址>` 连接（未修改时密码为 `ps5`），然后运行
 
@@ -200,7 +202,7 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-它会安装所有缺少的更新（从 1.0.0 或 1.0.1 更新时包括 1.0.2 的浏览器软件包，约 110 MB），完成后在主屏幕上重启。从 1.0.4 起，设置中的软件更新可以正常使用。新安装请使用 1.0.17 版本中的 `ps5-ps4-rootfs.tar.xz`。
+它会安装所有缺少的更新（从 1.0.0 或 1.0.1 更新时包括 1.0.2 的浏览器软件包，约 110 MB），完成后在主屏幕上重启。从 1.0.4 起，设置中的软件更新可以正常使用。新安装请使用 1.0.18 版本中的 `ps5-ps4-rootfs.tar.xz`。
 
 ## 项目结构
 

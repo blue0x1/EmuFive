@@ -131,6 +131,7 @@ Algo não funciona? Veja [Solução de problemas](TROUBLESHOOTING.pt-BR.md): as 
 - **Pendrive ou HD USB:** a pasta `PS5` na raiz da unidade (exFAT é o melhor; NTFS também funciona).
 - **Disco do PS4:** `/user/home/PS5`, copiado pelo FTP do GoldHEN (não quando o próprio EmuFive está numa unidade USB).
 - **Um PC:** uma pasta compartilhada no Windows ou Linux. Em Configurações, ative **Usar jogos do PC**, informe o endereço, o compartilhamento e o login, e depois Conectar.
+- **Imagens `.exfat`:** um jogo guardado em um único arquivo `.exfat` funciona da unidade USB e do disco do PS4, não de um PC.
 
 <a id="games"></a>
 ## Jogos
@@ -186,13 +187,14 @@ Testou um jogo? Abra uma [issue](https://github.com/blue0x1/EmuFive/issues) com 
 <a id="changelog"></a>
 ## Registro de alterações
 
-### 1.0.17 (2026-11-27)
+### 1.0.18 (2026-12-25)
 
-- Os temas Claro e Meia-noite agora funcionam no novo layout da tela inicial e em todas as suas páginas, e o teclado na tela também segue o tema.
-- Compartilhar abre na hora (levava mais de dez segundos) e o texto fica legível em todos os temas.
-- Avatares animados: emojis animados, ou suas próprias fotos e GIFs de um pendrive ou da pasta compartilhada do PC (Minhas imagens; GIFs se movem). Configurações, Aparência pode parar o movimento.
-- O navegador de Internet tem o novo visual, no seu tema e cor de destaque.
-- Avatares de desenho e foto que não carregam são trocados por novos.
+- **Jogos 3D rodam mais rápido.** O emulador divide o trabalho entre mais núcleos da CPU do PS4. Em um PS4 Pro: DREDGE 30–43 FPS, Teardown cerca de 18, Invincible VS 16–20 parado em uma luta e 10–13 em ação.
+- **Nitidez da imagem** para jogos Unreal (60%, 80% ou 100%, nas configurações do jogo): menor roda mais rápido e usa menos memória. Testado com Invincible VS.
+- A tela inicial abre mais rápido, e jogos e fundos trocam mais rápido.
+- As trapaças podem ser ligadas e desligadas durante o jogo (botão PS > Trapaças).
+- A memória é liberada depois que um jogo fecha.
+- Novo, conte para nós como ficou: jogos como imagens `.exfat` (unidade USB e disco do PS4) e **Pular desenhos mesh** nas configurações do jogo, para jogos que travam nos mesh shaders do PS5.
 
 Para atualizar a partir da 1.0.3 ou anterior, inicie a atualização uma vez à mão, pois a atualização de software antiga não consegue: ative o SSH nas Configurações, conecte com `ssh ps5@<endereço do PS4>` (senha `ps5`, se não a mudou) e execute
 
@@ -200,7 +202,7 @@ Para atualizar a partir da 1.0.3 ou anterior, inicie a atualização uma vez à 
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Ela instala todas as atualizações que faltam (a partir da 1.0.0 ou 1.0.1 isso inclui os pacotes do navegador da 1.0.2, cerca de 110 MB); depois reinicie pela tela inicial. A partir da 1.0.4, a atualização de software nas Configurações funciona. Instalações novas usam o `ps5-ps4-rootfs.tar.xz` da versão 1.0.17.
+Ela instala todas as atualizações que faltam (a partir da 1.0.0 ou 1.0.1 isso inclui os pacotes do navegador da 1.0.2, cerca de 110 MB); depois reinicie pela tela inicial. A partir da 1.0.4, a atualização de software nas Configurações funciona. Instalações novas usam o `ps5-ps4-rootfs.tar.xz` da versão 1.0.18.
 
 ## Estrutura do projeto
 

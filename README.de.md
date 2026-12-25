@@ -131,6 +131,7 @@ Etwas klappt nicht? Siehe [Fehlerbehebung](TROUBLESHOOTING.de.md): die Lösungen
 - **USB-Laufwerk:** der Ordner `PS5` ganz oben auf dem Laufwerk (exFAT ist am besten; NTFS geht auch).
 - **PS4-Laufwerk:** `/user/home/PS5`, per GoldHEN-FTP kopiert (nicht, wenn EmuFive selbst auf einem USB-Laufwerk ist).
 - **Ein PC:** ein freigegebener Ordner unter Windows oder Linux. In den Einstellungen **Spiele vom PC verwenden** einschalten, Adresse, Freigabe und Anmeldung eintragen, dann Verbinden.
+- **`.exfat`-Images:** ein Spiel als einzelne `.exfat`-Datei läuft vom USB-Laufwerk und vom PS4-Laufwerk, nicht von einem PC.
 
 <a id="games"></a>
 ## Spiele
@@ -186,13 +187,14 @@ Ein Spiel getestet? Eröffne ein [Issue](https://github.com/blue0x1/EmuFive/issu
 <a id="changelog"></a>
 ## Änderungsprotokoll
 
-### 1.0.17 (2026-11-27)
+### 1.0.18 (2026-12-25)
 
-- Die Designs Hell und Mitternacht funktionieren jetzt im neuen Startbildschirm und all seinen Seiten, und auch die Bildschirmtastatur folgt dem Design.
-- Teilen öffnet sich sofort (es dauerte über zehn Sekunden) und sein Text ist in jedem Design lesbar.
-- Animierte Avatare: animierte Emojis oder deine eigenen Fotos und GIFs von einem USB-Stick oder dem freigegebenen Ordner des PCs (Meine Bilder; GIFs bewegen sich). Einstellungen, Aussehen kann die Bewegung abschalten.
-- Der Internet-Browser hat das neue Aussehen, in deinem Design und deiner Akzentfarbe.
-- Cartoon- und Foto-Avatare, die nicht laden, werden durch neue ersetzt.
+- **3D-Spiele laufen schneller.** Der Emulator verteilt seine Arbeit auf mehr Kerne der PS4-CPU. Auf einer PS4 Pro: DREDGE 30–43 FPS, Teardown etwa 18, Invincible VS 16–20 im Kampf beim Stehen und 10–13 in Bewegung.
+- **Bildschärfe** für Unreal-Spiele (60 %, 80 % oder 100 %, in den Einstellungen des Spiels): weniger läuft schneller und braucht weniger Speicher. Getestet mit Invincible VS.
+- Der Startbildschirm startet schneller, und Spiele und Hintergründe wechseln schneller.
+- Cheats lassen sich während des Spiels ein- und ausschalten (PS-Taste > Cheats).
+- Der Speicher wird nach dem Schließen eines Spiels freigegeben.
+- Neu, bitte berichtet, wie es läuft: Spiele als `.exfat`-Images (USB-Laufwerk und PS4-Laufwerk) und **Mesh-Zeichnungen überspringen** in den Einstellungen des Spiels, für Spiele, die an PS5-Mesh-Shadern hängen bleiben.
 
 Um von 1.0.3 oder älter zu aktualisieren, starte das Update einmal von Hand, da die alte Softwareaktualisierung es nicht kann: SSH in den Einstellungen einschalten, mit `ssh ps5@<Adresse der PS4>` verbinden (Passwort `ps5`, falls nicht geändert) und ausführen:
 
@@ -200,7 +202,7 @@ Um von 1.0.3 oder älter zu aktualisieren, starte das Update einmal von Hand, da
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Es installiert alle fehlenden Updates (von 1.0.0 oder 1.0.1 aus gehören die Browser-Pakete von 1.0.2 dazu, etwa 110 MB); danach über den Startbildschirm neu starten. Ab 1.0.4 funktioniert die Softwareaktualisierung in den Einstellungen. Neuinstallationen verwenden die `ps5-ps4-rootfs.tar.xz` der Version 1.0.17.
+Es installiert alle fehlenden Updates (von 1.0.0 oder 1.0.1 aus gehören die Browser-Pakete von 1.0.2 dazu, etwa 110 MB); danach über den Startbildschirm neu starten. Ab 1.0.4 funktioniert die Softwareaktualisierung in den Einstellungen. Neuinstallationen verwenden die `ps5-ps4-rootfs.tar.xz` der Version 1.0.18.
 
 ## Projektaufbau
 

@@ -123,6 +123,7 @@ Something not working? See [Troubleshooting](TROUBLESHOOTING.md): the fixes for 
 - **USB drive:** the `PS5` folder at the top of the drive (exFAT is best; NTFS works too).
 - **PS4 drive:** `/user/home/PS5`, copied with GoldHEN FTP (not when EmuFive itself is on a USB drive).
 - **A PC:** a shared folder on Windows or Linux. In Settings, turn on **Use games from PC**, set the address, share and login, then Connect.
+- **`.exfat` images:** a game kept as one `.exfat` file works from the USB drive and the PS4 drive, not from a PC.
 
 ## Games
 
@@ -214,13 +215,14 @@ Tested a game? Open an [issue](https://github.com/blue0x1/EmuFive/issues) with t
 
 ## Changelog
 
-### 1.0.17 (2026-11-27)
+### 1.0.18 (2026-12-25)
 
-- The Light and Midnight themes now work in the new home screen layout and all its pages, and the on-screen keyboard follows the theme too.
-- Share opens at once (it took over ten seconds) and its text is readable in every theme.
-- Animated avatars: animated emoji, or your own photos and GIFs from a USB drive or the PC's shared folder (My pictures; GIFs move). Settings, Appearance can stop the movement.
-- The Internet browser has the new look, in your theme and accent color.
-- Cartoon and photo avatars that fail to load are replaced by new ones.
+- **3D games run faster.** The emulator spreads its work over more of the PS4's CPU. On a PS4 Pro: DREDGE 30–43 FPS, Teardown about 18, Invincible VS 16–20 standing in a fight and 10–13 in action.
+- **Picture sharpness** for Unreal games (60%, 80% or 100%, in the game's settings): lower runs faster and needs less memory. Tested with Invincible VS.
+- The home screen starts faster, and games and backgrounds change faster.
+- Cheats can be turned on and off during a game (PS button > Cheats).
+- Memory is freed after a game closes.
+- New, please report how it goes: games as `.exfat` images (USB drive and PS4 drive), and **Skip mesh draws** in a game's settings, for games that hang on PS5 mesh shaders.
 
 To update from 1.0.3 or earlier, start the update once by hand, since the old Software update cannot: turn on SSH in Settings, connect with `ssh ps5@<PS4 address>` (password `ps5` unless you changed it) and run
 
@@ -228,7 +230,7 @@ To update from 1.0.3 or earlier, start the update once by hand, since the old So
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-It installs every update you are missing (from 1.0.0 or 1.0.1 that includes 1.0.2's browser packages, about 110 MB), then restart from the home screen. From 1.0.4 on, Software update in Settings works. New installs use the `ps5-ps4-rootfs.tar.xz` of the 1.0.17 release.
+It installs every update you are missing (from 1.0.0 or 1.0.1 that includes 1.0.2's browser packages, about 110 MB), then restart from the home screen. From 1.0.4 on, Software update in Settings works. New installs use the `ps5-ps4-rootfs.tar.xz` of the 1.0.18 release.
 
 ## Project layout
 

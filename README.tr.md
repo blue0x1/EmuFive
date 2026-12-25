@@ -131,6 +131,7 @@ Bir şey çalışmıyor mu? [Sorun giderme](TROUBLESHOOTING.tr.md) sayfasına ba
 - **USB sürücü:** sürücünün en üstündeki `PS5` klasörü (en iyisi exFAT; NTFS de olur).
 - **PS4 diski:** GoldHEN FTP ile kopyalanan `/user/home/PS5` (EmuFive'ın kendisi USB sürücüdeyse olmaz).
 - **Bir PC:** Windows veya Linux'ta paylaşılan bir klasör. Ayarlar'da **PC'deki oyunları kullan**'ı açın, adresi, paylaşımı ve girişi yazın, sonra Bağlan.
+- **`.exfat` imajları:** tek bir `.exfat` dosyası olarak saklanan oyun USB sürücüden ve PS4 diskinden çalışır, PC'den çalışmaz.
 
 <a id="games"></a>
 ## Oyunlar
@@ -186,13 +187,14 @@ Bir oyun mu denediniz? Oyunu, oyun kimliğini, konsol modelinizi, EmuFive sürü
 <a id="changelog"></a>
 ## Değişiklik günlüğü
 
-### 1.0.17 (2026-11-27)
+### 1.0.18 (2026-12-25)
 
-- Açık ve Gece yarısı temaları artık yeni ana ekran düzeninde ve tüm sayfalarında çalışıyor; ekran klavyesi de temayı izliyor.
-- Paylaş hemen açılıyor (on saniyeden uzun sürüyordu) ve metni her temada okunabiliyor.
-- Hareketli avatarlar: hareketli emojiler ya da bir USB bellekten veya PC'nin paylaşılan klasöründen kendi fotoğraflarınız ve GIF'leriniz (Resimlerim; GIF'ler hareket eder). Ayarlar, Görünüm hareketi durdurabilir.
-- İnternet tarayıcısı, temanızda ve vurgu renginizde yeni görünüme sahip.
-- Yüklenmeyen çizgi film ve fotoğraf avatarları yenileriyle değiştirilir.
+- **3D oyunlar daha hızlı.** Emülatör işini PS4 işlemcisinin daha fazla çekirdeğine dağıtıyor. PS4 Pro'da: DREDGE 30–43 FPS, Teardown yaklaşık 18, Invincible VS dövüşte dururken 16–20, hareket hâlinde 10–13.
+- Unreal oyunları için **Görüntü keskinliği** (%60, %80 veya %100, oyunun ayarlarında): düşük değer daha hızlıdır ve daha az bellek ister. Invincible VS ile denendi.
+- Ana ekran daha hızlı açılıyor; oyunlar ve arka planlar daha hızlı değişiyor.
+- Hileler oyun sırasında açılıp kapatılabiliyor (PS tuşu > Hileler).
+- Oyun kapandıktan sonra bellek boşaltılıyor.
+- Yeni, nasıl çalıştığını lütfen bildirin: `.exfat` imajı olarak oyunlar (USB sürücü ve PS4 diski) ve PS5 mesh shader'larında takılan oyunlar için oyunun ayarlarında **Mesh çizimlerini atla**.
 
 1.0.3 veya önceki bir sürümden güncellemek için, eski yazılım güncellemesi bunu yapamadığından güncellemeyi bir kez elle başlatın: Ayarlar'da SSH'yi açın, `ssh ps5@<PS4 adresi>` ile bağlanın (değiştirmediyseniz parola `ps5`) ve çalıştırın:
 
@@ -200,7 +202,7 @@ Bir oyun mu denediniz? Oyunu, oyun kimliğini, konsol modelinizi, EmuFive sürü
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Eksik tüm güncellemeleri kurar (1.0.0 veya 1.0.1'den buna 1.0.2'nin yaklaşık 110 MB'lık tarayıcı paketleri dahildir); ardından ana ekrandan yeniden başlatın. 1.0.4'ten itibaren Ayarlar'daki yazılım güncellemesi çalışır. Yeni kurulumlar 1.0.17 sürümündeki `ps5-ps4-rootfs.tar.xz` dosyasını kullanır.
+Eksik tüm güncellemeleri kurar (1.0.0 veya 1.0.1'den buna 1.0.2'nin yaklaşık 110 MB'lık tarayıcı paketleri dahildir); ardından ana ekrandan yeniden başlatın. 1.0.4'ten itibaren Ayarlar'daki yazılım güncellemesi çalışır. Yeni kurulumlar 1.0.18 sürümündeki `ps5-ps4-rootfs.tar.xz` dosyasını kullanır.
 
 ## Proje yapısı
 
