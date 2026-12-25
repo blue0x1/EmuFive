@@ -140,12 +140,12 @@ This project contains no PS5 system software and no games. Use only games you ow
 | God of War Sons of Sparta | PS4 Slim | 1.0.6 | Runs, 20–30 FPS, unstable |
 | Golfing Over It with Alva Majo | PS4 Slim | 1.0.6 | Playable |
 | My Little Puppy | PS4 Slim | 1.0.6 | Runs, 3–15 FPS (20–25 in empty areas) |
-| DREDGE | PS4 Pro | 1.0.8 | Playable |
+| DREDGE | PS4 Pro | 1.0.18 | Playable, 30–43 FPS |
 | Mundaun | PS4 Pro | 1.0.8 | Runs; colours are wrong (too bright, shifted) and menus stutter |
 | Animal Well | PS4 Pro | 1.0.9 | Playable, 42–44 FPS |
-| Teardown | PS4 Pro | 1.0.9 | Runs, 9–12 FPS in game (about 20 in light scenes) with GPU-shared memory |
+| Teardown | PS4 Pro | 1.0.18 | Runs, about 18 FPS in game with GPU-shared memory |
 | Teardown | PS4 Slim | 1.0.9 | Runs, about 15 FPS on small maps, 1–4 on large maps |
-| Invincible VS | PS4 Pro | 1.0.9 | Starts, 4–5 FPS; not playable yet |
+| Invincible VS | PS4 Pro | 1.0.18 | Runs, 16–20 FPS standing in a fight, 10–13 in action with stutters (picture sharpness 60%); Conquest is black on the right side |
 | Blue Prince | PS4 Pro | 1.0.10 | Playable, about 25 FPS |
 | Wytchwood | PS4 Pro | 1.0.10 | Playable, stable 30 FPS |
 | Hades II | PS4 Slim | 1.0.10 | Runs, 20–25 FPS in game (10–15 in menus), stutters |

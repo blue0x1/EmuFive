@@ -56,8 +56,8 @@
    "title": "DREDGE",
    "status": "works",
    "console": "PS4 Pro",
-   "version": "1.0.8",
-   "result": "Playable"
+   "version": "1.0.18",
+   "result": "Playable, 30–43 FPS"
   },
   {
    "title": "Mundaun",
@@ -77,8 +77,8 @@
    "title": "Teardown",
    "status": "slow",
    "console": "PS4 Pro",
-   "version": "1.0.9",
-   "result": "Runs, 9–12 FPS in game (about 20 in light scenes) with GPU-shared memory"
+   "version": "1.0.18",
+   "result": "Runs, about 18 FPS in game with GPU-shared memory"
   },
   {
    "title": "Teardown",
@@ -91,8 +91,8 @@
    "title": "Invincible VS",
    "status": "slow",
    "console": "PS4 Pro",
-   "version": "1.0.9",
-   "result": "Starts, 4–5 FPS; not playable yet",
+   "version": "1.0.18",
+   "result": "Runs, 16–20 FPS standing in a fight, 10–13 in action with stutters (picture sharpness 60%); Conquest is black on the right side",
    "title_ids": [
     "PPSA30568"
    ]

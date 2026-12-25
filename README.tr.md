@@ -147,10 +147,10 @@ Bu proje hiçbir PS5 sistem yazılımı ve hiçbir oyun içermez. Yalnızca sahi
 | Plants vs. Zombies: Replanted | PS4 Pro | 1.0.4 | Oynanabilir, sabit 60 FPS |
 | Vampire Survivors | PS4 Slim | 1.0.4 | Oynanabilir, kararlı 60 FPS |
 | My Little Puppy | PS4 Slim | 1.0.6 | Çalışıyor, 3–15 FPS (boş alanlarda 20–25) |
-| DREDGE | PS4 Pro | 1.0.8 | Oynanabilir |
+| DREDGE | PS4 Pro | 1.0.18 | Oynanabilir, 30–43 FPS |
 | Animal Well | PS4 Pro | 1.0.9 | Oynanabilir, 42–44 FPS |
-| Teardown | PS4 Pro | 1.0.9 | Çalışıyor, oyunda 9–12 FPS (hafif sahnelerde yaklaşık 20), GPU ile paylaşılan bellekle |
-| Invincible VS | PS4 Pro | 1.0.9 | Açılıyor, 4–5 FPS; henüz oynanamıyor |
+| Teardown | PS4 Pro | 1.0.18 | Çalışıyor, GPU ile paylaşılan bellekle oyunda yaklaşık 18 FPS |
+| Invincible VS | PS4 Pro | 1.0.18 | Çalışıyor, dövüşte dururken 16–20 FPS, hareket hâlinde takılmalarla 10–13 (görüntü keskinliği %60); Conquest sağ tarafta siyah görünüyor |
 | Blue Prince | PS4 Pro | 1.0.10 | Oynanabilir, yaklaşık 25 FPS |
 | Wytchwood | PS4 Pro | 1.0.10 | Oynanabilir, kararlı 30 FPS |
 | Hades II | PS4 Slim | 1.0.10 | Çalışıyor, oyunda 20–25 FPS (menülerde 10–15), takılmalar var |

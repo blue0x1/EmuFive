@@ -147,10 +147,10 @@ Ce projet ne contient aucun logiciel système PS5 ni aucun jeu. N'utilisez que d
 | Plants vs. Zombies: Replanted | PS4 Pro | 1.0.4 | Jouable, 60 IPS verrouillés |
 | Vampire Survivors | PS4 Slim | 1.0.4 | Jouable, 60 IPS stables |
 | My Little Puppy | PS4 Slim | 1.0.6 | Tourne, 3–15 IPS (20–25 dans les zones vides) |
-| DREDGE | PS4 Pro | 1.0.8 | Jouable |
+| DREDGE | PS4 Pro | 1.0.18 | Jouable, 30–43 IPS |
 | Animal Well | PS4 Pro | 1.0.9 | Jouable, 42–44 IPS |
-| Teardown | PS4 Pro | 1.0.9 | Tourne, 9–12 IPS en jeu (environ 20 dans les scènes légères) avec la mémoire partagée avec le GPU |
-| Invincible VS | PS4 Pro | 1.0.9 | Démarre, 4–5 IPS ; pas encore jouable |
+| Teardown | PS4 Pro | 1.0.18 | Tourne, environ 18 IPS en jeu avec la mémoire partagée avec le GPU |
+| Invincible VS | PS4 Pro | 1.0.18 | Tourne, 16–20 IPS à l'arrêt en combat, 10–13 en action avec des saccades (netteté de l'image 60 %) ; Conquest est noir du côté droit |
 | Blue Prince | PS4 Pro | 1.0.10 | Jouable, environ 25 IPS |
 | Wytchwood | PS4 Pro | 1.0.10 | Jouable, 30 IPS stables |
 | Hades II | PS4 Slim | 1.0.10 | Tourne, 20–25 IPS en jeu (10–15 dans les menus), saccades |

@@ -147,10 +147,10 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
 | Plants vs. Zombies: Replanted | PS4 Pro | 1.0.4 | 可玩，锁定 60 FPS |
 | Vampire Survivors | PS4 Slim | 1.0.4 | 可玩，稳定 60 FPS |
 | My Little Puppy | PS4 Slim | 1.0.6 | 可运行，3–15 FPS（空旷区域 20–25） |
-| DREDGE | PS4 Pro | 1.0.8 | 可玩 |
+| DREDGE | PS4 Pro | 1.0.18 | 可玩，30–43 FPS |
 | Animal Well | PS4 Pro | 1.0.9 | 可玩，42–44 FPS |
-| Teardown | PS4 Pro | 1.0.9 | 可运行，游戏中 9–12 FPS（轻量场景约 20），使用 GPU 共享内存 |
-| Invincible VS | PS4 Pro | 1.0.9 | 可启动，4–5 FPS；暂不可玩 |
+| Teardown | PS4 Pro | 1.0.18 | 可运行，使用 GPU 共享内存时游戏中约 18 FPS |
+| Invincible VS | PS4 Pro | 1.0.18 | 可运行，战斗中站立时 16–20 FPS，动作时 10–13 FPS 且有卡顿（画面清晰度 60%）；Conquest 在右侧时显示为黑色 |
 | Blue Prince | PS4 Pro | 1.0.10 | 可玩，约 25 FPS |
 | Wytchwood | PS4 Pro | 1.0.10 | 可玩，稳定 30 FPS |
 | Hades II | PS4 Slim | 1.0.10 | 可运行，游戏中 20–25 FPS（菜单 10–15），有卡顿 |

@@ -147,10 +147,10 @@ Este proyecto no contiene software de sistema de PS5 ni juegos. Usa solo juegos 
 | Plants vs. Zombies: Replanted | PS4 Pro | 1.0.4 | Jugable, 60 FPS fijos |
 | Vampire Survivors | PS4 Slim | 1.0.4 | Jugable, 60 FPS estables |
 | My Little Puppy | PS4 Slim | 1.0.6 | Funciona, 3–15 FPS (20–25 en zonas vacías) |
-| DREDGE | PS4 Pro | 1.0.8 | Jugable |
+| DREDGE | PS4 Pro | 1.0.18 | Jugable, 30–43 FPS |
 | Animal Well | PS4 Pro | 1.0.9 | Jugable, 42–44 FPS |
-| Teardown | PS4 Pro | 1.0.9 | Funciona, 9–12 FPS en el juego (unos 20 en escenas ligeras) con memoria compartida con la GPU |
-| Invincible VS | PS4 Pro | 1.0.9 | Arranca, 4–5 FPS; aún no es jugable |
+| Teardown | PS4 Pro | 1.0.18 | Funciona, unos 18 FPS en el juego con memoria compartida con la GPU |
+| Invincible VS | PS4 Pro | 1.0.18 | Funciona, 16–20 FPS de pie en un combate, 10–13 en acción con tirones (nitidez de imagen 60 %); Conquest se ve negro en el lado derecho |
 | Blue Prince | PS4 Pro | 1.0.10 | Jugable, unos 25 FPS |
 | Wytchwood | PS4 Pro | 1.0.10 | Jugable, 30 FPS estables |
 | Hades II | PS4 Slim | 1.0.10 | Funciona, 20–25 FPS en el juego (10–15 en los menús), con tirones |
