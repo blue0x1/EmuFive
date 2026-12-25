@@ -57,7 +57,7 @@ def give_back_freed_memory():
 give_back_freed_memory()
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
-from ps5 import about, cheats, compat, i18n, report, store, system, ui, update  # noqa: E402
+from ps5 import about, cheats, compat, i18n, report, store, system, ui, unreal, update  # noqa: E402
 
 # The Appearance settings decide the colors, so they are applied before the colors are imported
 # (the home screen starts again when they change).
@@ -3191,6 +3191,9 @@ class GameMenu(RowList):
                 Row("toggle", "Hide from the home screen", entry.get("hidden", False),
                     ok=lambda: self.flip("hidden")),
                 Row("header", "Game settings")]
+        if unreal.supported(g.title_id, g.version):
+            rows.append(self.sharpness_row())
+            rows.append(Row("info", "Sharper is slower. A new choice works at once; the game's own needs a restart."))
         for key, label, _ in store.GAME_OPTIONS:
             rows.append(Row("toggle", label, entry.get(key, False), ok=lambda k=key: self.flip(k)))
         for key, label, _ in store.SPEED_OPTIONS:
@@ -3226,6 +3229,26 @@ class GameMenu(RowList):
         h.push(Dialog(h, f"How did {g.title} run?",
                       [("Works", lambda: show("works")), ("Slow", lambda: show("slow")),
                        ("Doesn't work", lambda: show("broken"))], title="Report a test"))
+
+    def sharpness_row(self):
+        h, g = self.home, self.game
+        current = h.games_store.sharpness(g.key, g.title_id)
+
+        def choose(value):
+            if value is not None and value != current:
+                h.games_store.update(g.key, sharpness=value)
+                h.games_changed = True
+
+        def step(n):
+            index = unreal.VALUES.index(current) + n
+            if 0 <= index < len(unreal.VALUES):
+                h.sounds.play("move")
+                choose(unreal.VALUES[index])
+
+        return Row("choice", "Picture sharpness", dict(unreal.CHOICES)[current],
+                   ok=lambda: h.push(Picker(h, "Picture sharpness", [(t, v) for v, t in unreal.CHOICES],
+                                            current, choose)),
+                   left=lambda: step(-1), right=lambda: step(1))
 
     def flip_speed(self, key):
         """Stores the game's own choice, the opposite of what it uses now."""

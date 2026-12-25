@@ -6,6 +6,8 @@ import os
 import threading
 import time
 
+from . import unreal
+
 CONFIG_DIR = os.path.expanduser("~/.config/ps5-on-ps4")
 SETTINGS_FILE = os.path.join(CONFIG_DIR, "settings.json")
 GAMES_FILE = os.path.join(CONFIG_DIR, "games.json")
@@ -150,6 +152,8 @@ SPEED_OPTIONS = [
 SPEED_DEFAULTS = {
     "PPSA15246": {"gpu_submit_thread": False, "fewer_memory_traps": False},  # Teardown, PS4 Pro.
 }
+# Picture sharpness (unreal.py) for games where the game's own is far too slow: title ID -> choice.
+SHARPNESS_DEFAULTS = {"PPSA30568": 80}      # Invincible VS: below 1 FPS with its own.
 
 
 def write_private(path, text):
@@ -442,6 +446,11 @@ class Games:
     def speed_environment(self, key, title_id, settings):
         return {variable: "1" if self.speed(key, title_id, settings, name) else "0"
                 for name, _, variable in SPEED_OPTIONS}
+
+    def sharpness(self, key, title_id):
+        """The picture sharpness (unreal.py) for this game: its own choice, else the known best."""
+        value = self.get(key).get("sharpness")
+        return value if isinstance(value, int) and value in unreal.VALUES else SHARPNESS_DEFAULTS.get(title_id, 0)
 
     def _chosen(self, key, settings):
         entry = self.get(key)

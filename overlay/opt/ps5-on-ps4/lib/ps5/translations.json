@@ -7612,5 +7612,59 @@
 "de": "Der Speicher des Spiels konnte nicht geändert werden.",
 "it": "Impossibile modificare la memoria del gioco.",
 "pt": "Não foi possível alterar a memória do jogo."
+},
+"Picture sharpness": {
+"ar": "حدة الصورة",
+"fr": "Netteté de l'image",
+"tr": "Görüntü keskinliği",
+"es": "Nitidez de la imagen",
+"de": "Bildschärfe",
+"it": "Nitidezza dell'immagine",
+"pt": "Nitidez da imagem"
+},
+"The game's own": {
+"ar": "إعداد اللعبة نفسها",
+"fr": "Celle du jeu",
+"tr": "Oyunun kendi ayarı",
+"es": "La del juego",
+"de": "Wie im Spiel",
+"it": "Quella del gioco",
+"pt": "A do próprio jogo"
+},
+"Fastest": {
+"ar": "الأسرع",
+"fr": "La plus rapide",
+"tr": "En hızlı",
+"es": "La más rápida",
+"de": "Am schnellsten",
+"it": "La più veloce",
+"pt": "A mais rápida"
+},
+"Sharper": {
+"ar": "أوضح",
+"fr": "Plus nette",
+"tr": "Daha keskin",
+"es": "Más nítida",
+"de": "Schärfer",
+"it": "Più nitida",
+"pt": "Mais nítida"
+},
+"Sharpest": {
+"ar": "الأوضح",
+"fr": "La plus nette",
+"tr": "En keskin",
+"es": "La más nítida",
+"de": "Am schärfsten",
+"it": "La più nitida",
+"pt": "A mais nítida"
+},
+"Sharper is slower. A new choice works at once; the game's own needs a restart.": {
+"ar": "كلما زادت الحدة قلّت السرعة. يُطبَّق الاختيار الجديد فورًا، أما إعداد اللعبة نفسها فيتطلب إعادة تشغيلها.",
+"fr": "Plus c'est net, plus c'est lent. Un nouveau choix agit aussitôt ; celle du jeu demande de le relancer.",
+"tr": "Keskinlik arttıkça hız düşer. Yeni seçim hemen uygulanır; oyunun kendi ayarı için oyunu yeniden başlatın.",
+"es": "Cuanto más nítida, más lento. El cambio se aplica al momento; la del juego necesita reiniciarlo.",
+"de": "Schärfer ist langsamer. Eine neue Wahl wirkt sofort; „Wie im Spiel“ braucht einen Neustart des Spiels.",
+"it": "Più nitida è più lenta. La nuova scelta vale subito; quella del gioco richiede il riavvio.",
+"pt": "Quanto mais nítida, mais lento. A nova escolha vale na hora; a do próprio jogo exige reiniciá-lo."
 }
 }

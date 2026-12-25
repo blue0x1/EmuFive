@@ -12,6 +12,7 @@
 #   - a notice says to save when memory is getting low, before it runs out,
 #   - when the game ends, $XDG_RUNTIME_DIR/ps5-last-game.json says how it ran (for Report a test
 #     on the home screen), and a crash saves a report with the log (lib/ps5/report.py),
+#   - in Unreal games that have it, the picture sharpness is set in the running game (unreal.py),
 #   - with the cheat manager on, the cheats turned on for this game version go to KytyPS5
 #     (--game-patch $XDG_RUNTIME_DIR/ps5-cheats.json).
 # Exits with KytyPS5's exit code (128 + the signal when it was stopped by one).
@@ -25,7 +26,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
-from ps5 import cheats, report, store, system  # noqa: E402
+from ps5 import cheats, report, store, system, unreal  # noqa: E402
 
 KYTY = "/opt/kytyps5/kyty_emulator"
 STATE = os.path.join(system.RUNTIME, "ps5-game.json")
@@ -230,7 +231,14 @@ def main():
         store.write_private(STATE, json.dumps(state) + "\n")
     except OSError:
         pass
+    # Picture sharpness (Unreal games). Read from the file each time: it can change in the game's
+    # menu while the game is paused.
+    sharpness = unreal.start(child.pid, game.title_id, game.version,
+                             lambda: store.Games(profile["id"]).sharpness(game.key, game.title_id))
     code, for_memory = wait_watching_memory(child)
+    if sharpness:
+        sharpness.set()
+    games = store.Games(profile["id"])     # Again: the menu may have changed it during the game.
     played = time.monotonic() - started
     try:
         with open(PAUSED) as f:
@@ -250,6 +258,9 @@ def settings_used(settings, games, game):
     for name, label, _ in store.SPEED_OPTIONS:
         used.append(label + (" on" if games.speed(game.key, game.title_id, settings, name) else " off"))
     entry = games.get(game.key)
+    if unreal.supported(game.title_id, game.version):
+        used.append("Picture sharpness " + (f"{value}%" if (value := games.sharpness(game.key, game.title_id))
+                                            else "the game's own"))
     for name, label, _ in store.GAME_OPTIONS:
         if entry.get(name) or settings.data.get("default_" + name):
             used.append(label)
