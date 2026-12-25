@@ -164,7 +164,7 @@ This project contains no PS5 system software and no games. Use only games you ow
 | Poppy Playtime: Chapter 1 | PS4 Pro | 1.0.17 | Playable to the end, 15–20 FPS with the speed settings on |
 | NINJA GAIDEN: Ragebound | PS4 Pro | 1.0.17 | Playable, 53 FPS |
 | Poppy Playtime: Chapter 4 | PS4 Pro | 1.0.17 | Runs, about 29 FPS (7–55) |
-| Taxi Chaos 2 | PS4 Pro | 1.0.17 | Runs, slow (tested without the speed settings) |
+| Taxi Chaos 2 | PS4 Pro | 1.0.18 | Runs, about 10 FPS (1–26) with the speed settings on; too slow to play |
 | Human Fall Flat | PS4 Pro | 1.0.17 | Runs, slow (tested without the speed settings) |
 | TEKKEN 3 | PS4 Pro | 1.0.17 | Runs, slow in one test; didn't start in another |
 | Mewgenics | PS4 Pro | 1.0.17 | Playable, 35–45 FPS in game with GPU-shared memory off (drops to about 9 at times); crashes after Play with it on |

@@ -220,8 +220,8 @@
    "title": "Taxi Chaos 2",
    "status": "slow",
    "console": "PS4 Pro",
-   "version": "1.0.17",
-   "result": "Runs, slow (tested without the speed settings)"
+   "version": "1.0.18",
+   "result": "Runs, about 10 FPS (1–26) with the speed settings on; too slow to play"
   },
   {
    "title": "Human Fall Flat",
