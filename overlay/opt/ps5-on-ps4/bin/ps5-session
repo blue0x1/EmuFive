@@ -132,8 +132,14 @@ while :; do
                 play:*) game="${closed#play:}" ;;
             esac
         done
-        # In the background: the home screen comes back meanwhile.
-        sudo -n "$BIN/ps5-admin" free-memory &
+        # In the background, once the home screen is up: both read much from the slow drive.
+        rm -f "$RUNTIME/ps5-home-shown"
+        (
+            i=0
+            while [ $i -lt 30 ] && [ ! -e "$RUNTIME/ps5-home-shown" ]; do sleep 1; i=$((i + 1)); done
+            sleep 2
+            sudo -n "$BIN/ps5-admin" free-memory
+        ) &
         ;;
     BROWSER)
         # Internet: the web browser; the home screen comes back when it closes (PS button).

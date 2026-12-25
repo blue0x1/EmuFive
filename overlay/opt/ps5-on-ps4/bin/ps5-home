@@ -28,6 +28,7 @@
 
 import argparse
 import hashlib
+import json
 import math
 import os
 import queue
@@ -55,6 +56,10 @@ def give_back_freed_memory():
 
 
 give_back_freed_memory()
+
+# SDL's own PS4 controller driver took 3.8 of the 5.4 seconds this program needs to start (over
+# Bluetooth). Linux's driver gives the same buttons, sticks and vibration at once.
+os.environ.setdefault("SDL_JOYSTICK_HIDAPI_PS4", "0")
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
 from ps5 import about, cheats, compat, i18n, report, store, system, ui, unreal, update  # noqa: E402
@@ -87,7 +92,7 @@ SHINE_DELAY, SHINE_SECONDS = 1.8, 0.9    # PS5: a soft light crosses the chosen 
 # The cover changes that move the picture: the shade over it must stay still. In the others it is
 # part of the picture.
 MOVING_TRANSITIONS = ("slide", "zoom", "parallax", "doors", "push")
-PS5_ART_DELAY = 0.15      # PS5: the art changes this long after the last move.
+PS5_ART_DELAY = 0.12      # PS5: the art changes this long after the last move.
 HALO_SPEED = 48.0                          # PS5: the chosen tile's outline turns this many degrees a second.
 TROPHY_COLORS = {"platinum": (178, 196, 222), "gold": (230, 184, 72), "silver": (196, 198, 204),
                  "bronze": (196, 128, 80)}
@@ -95,6 +100,8 @@ TROPHY_COLORS = {"platinum": (178, 196, 222), "gold": (230, 184, 72), "silver": 
 TILE_BACKGROUND_COLORS = {"library": (44, 48, 70), "browser": (36, 52, 96), "cheats": (78, 40, 92), "power": (40, 38, 48)}
 ROW_X, ROW_Y = 64, 112
 REOPEN = os.path.expanduser("~/.cache/ps5-on-ps4/reopen")    # Settings page to show after a restart.
+HOME_SHOWN = os.path.join(system.RUNTIME, "ps5-home-shown")     # For ps5-session: the first frame is up.
+ART_CACHE = os.path.expanduser("~/.cache/ps5-on-ps4/art")       # Finished backgrounds (see ArtLoader).
 PROFILE_CHOSEN = os.path.join(system.RUNTIME, "ps5-profile-chosen")   # "Who's playing?" was shown.
 UPDATE_TOLD = os.path.join(system.RUNTIME, "emufive-update-told")     # The update the home screen told about.
 UPDATE_CHECK_AFTER = 20.0      # Seconds after the home screen starts (the network is up by then).
@@ -370,7 +377,11 @@ def blit_strips(target, source, flags=0):
 
 
 class ArtLoader:
+    """A background takes over a second to make on a PS4 (a big PNG, scaled, with its light), so the
+    finished ones are kept in ART_CACHE and read back in a fifth of that."""
     KEEP = 5      # Games whose backgrounds stay in memory.
+    CACHE_VERSION = 1       # Another number when the backgrounds are made differently.
+    CACHE_FILES = 300       # The oldest go beyond this (about 0.6 MB each).
 
     def __init__(self):
         self.queue = queue.Queue()
@@ -402,14 +413,15 @@ class ArtLoader:
         except queue.Empty:
             pass
         near = self.near
-        if self.warm is not None:
-            for game in near:
-                if game.icon is not None and getattr(game, "warmed", None) is not game.icon:
+        for games in (near[:1], near):      # All of the chosen game before anything of the others.
+            for game in games:
+                if self.warm is not None and game.icon is not None and \
+                        getattr(game, "warmed", None) is not game.icon:
                     game.warmed = game.icon
                     self.warm(game)
-        for game in near:
-            if game.backgrounds is None and game.raw_backgrounds is None:
-                return game, True
+            for game in games:
+                if game.backgrounds is None and game.raw_backgrounds is None:
+                    return game, True
         try:
             self.later.get_nowait()()
             return None, False
@@ -431,6 +443,89 @@ class ArtLoader:
                 game.icon_loaded = True
                 if backgrounds and game.backgrounds is None and game.raw_backgrounds is None:
                     game.raw_backgrounds = []
+
+    def make_ahead(self, games):
+        """Finished backgrounds for games that have none yet, when nothing else waits."""
+        for game in games:
+            self.later.put(lambda game=game: self._pictures(game, None))
+        self.show(self.near)
+
+    def _cache_file(self, path):
+        """The finished background's file for a picture: another one when the picture, the
+        screen's size or CACHE_VERSION changes."""
+        info = os.stat(path)
+        key = f"{self.CACHE_VERSION}|{path}|{info.st_size}|{info.st_mtime_ns}|{self.size}"
+        return os.path.join(ART_CACHE, hashlib.sha1(key.encode()).hexdigest() + ".jpg")
+
+    def _plain(self, picture):
+        """In the screen's own format: much faster to blend and to draw."""
+        screen = pygame.Surface(self.size)
+        if picture.get_flags() & pygame.SRCALPHA:
+            picture.set_alpha(None)          # Its colors as they are, as convert() does.
+        blit_strips(screen, picture)
+        return screen
+
+    def _finish_background(self, background, palette):
+        if self.shade is None:
+            self.shade = aurora_shade(*self.size)
+        blit_strips(background, self.shade)
+        blit_strips(background, aurora_light(self.size[0], self.size[1], palette[0]), pygame.BLEND_RGB_ADD)
+
+    def _background(self, path, palette, make_only=False):
+        """(A game picture's finished background, its game's palette), or None without the picture.
+        palette: the first picture's, whose light every background of the game gets."""
+        try:
+            cache = self._cache_file(path)
+        except OSError:
+            return None
+        colors = cache[:-4] + ".json"
+        try:
+            with open(colors) as f:
+                kept = tuple(tuple(int(v) for v in color) for color in json.load(f))
+            if len(kept) != 2 or any(len(color) != 3 for color in kept):
+                raise ValueError(colors)
+            if palette is None or palette == kept:
+                if make_only:
+                    return None, kept
+                picture = pygame.image.load(cache)
+                if picture.get_size() == self.size:
+                    return self._plain(picture), kept
+        except (pygame.error, OSError, ValueError, TypeError):
+            pass
+        try:
+            picture = pygame.image.load(path)
+        except (pygame.error, OSError):
+            return None
+        background = self._plain(pygame.transform.smoothscale(picture, self.size))
+        palette = palette or surface_palette(background)
+        self._finish_background(background, palette)
+        try:        # Without room on the drive it is simply made again next time.
+            os.makedirs(ART_CACHE, exist_ok=True)
+            part = cache[:-4] + ".part.jpg"
+            pygame.image.save(background, part)
+            os.replace(part, cache)
+            with open(colors + ".part", "w") as f:
+                json.dump(palette, f)
+            os.replace(colors + ".part", colors)      # Last: only a whole one counts.
+            files = [os.path.join(ART_CACHE, n) for n in os.listdir(ART_CACHE)]
+            for old in sorted(files, key=os.path.getmtime)[:max(0, len(files) - 2 * self.CACHE_FILES)]:
+                os.remove(old)
+        except (pygame.error, OSError):
+            pass
+        return background, palette
+
+    def _pictures(self, game, first):
+        """The game's second background. first: the list its first one is in, shown already; None:
+        only makes sure both are in ART_CACHE."""
+        if first is not None and game.backgrounds is not first and game.raw_backgrounds is not first:
+            return              # Dropped meanwhile: another game was chosen.
+        palette = game.palette if first is not None else None
+        for name in ("pic1.png",) if first is not None else ("pic0.png", "pic1.png"):
+            made = self._background(os.path.join(game.sys_dir, name), palette, make_only=first is None)
+            if made is not None:
+                palette = palette or made[1]
+                if first is not None:
+                    first.append(made[0])
 
     def _load(self, game, backgrounds):
         sys_dir = game.sys_dir
@@ -459,17 +554,15 @@ class ArtLoader:
             except (OSError, ValueError):
                 pass
         for name in ("pic0.png", "pic1.png"):
-            try:
-                picture = pygame.image.load(os.path.join(sys_dir, name))
-            except (pygame.error, FileNotFoundError, OSError):
-                continue
-            # In the screen's own format from here on: much faster to blend and to draw.
-            scaled = pygame.transform.smoothscale(picture, self.size)
-            screen = pygame.Surface(self.size)
-            if scaled.get_flags() & pygame.SRCALPHA:
-                scaled.set_alpha(None)          # Its colors as they are, as convert() does.
-            blit_strips(screen, scaled)
-            result.append(screen)
+            made = self._background(os.path.join(sys_dir, name), None)
+            if made is not None:
+                # Shown at once; the second one is only needed some seconds later.
+                result.append(made[0])
+                game.palette = made[1]
+                game.raw_backgrounds = result
+                if name == "pic0.png":
+                    self.later.put(lambda: self._pictures(game, result))
+                return
         if not result:
             if game.raw_icon is not None:
                 small = pygame.transform.smoothscale(game.raw_icon, (16, 9))
@@ -482,12 +575,7 @@ class ArtLoader:
             veil.fill((0, 0, 0, 110))
             result[0].blit(veil, (0, 0))
         game.palette = surface_palette(result[0])
-        if self.shade is None:
-            self.shade = aurora_shade(*self.size)
-        light = aurora_light(self.size[0], self.size[1], game.palette[0])
-        for background in result:
-            blit_strips(background, self.shade)
-            blit_strips(background, light, pygame.BLEND_RGB_ADD)
+        self._finish_background(result[0], game.palette)
         game.raw_backgrounds = result
 
     def finish(self, game, keep):
@@ -4705,7 +4793,7 @@ class ControllerTest(Modal):
                 c.rect(lit, x - 60, cy - 236, max(20, 120 * level), 34, 10)
             c.text(f"{label}2  {int(level * 100)}%", 13, x, cy - 219, WHITE, True, "center")
         touchpad = getattr(B, "CONTROLLER_BUTTON_TOUCHPAD", 20)     # pygame 2.6 has no name for it.
-        c.rect(lit if button(touchpad) else idle, cx - 90, cy - 130, 180, 90, 12)
+        c.rect(lit if button(touchpad) or system.touchpad_pressed() else idle, cx - 90, cy - 130, 180, 90, 12)
         c.text("Touchpad", 13, cx, cy - 85, SOFT, False, "center")
         dot(cx - 140, cy - 110, 14, button(B.CONTROLLER_BUTTON_BACK), "")
         c.text("SHARE", 11, cx - 140, cy - 88, SOFT, True, "midtop")
@@ -5822,6 +5910,8 @@ class Home:
         if self.ps5_layout:
             for kind in TILE_BACKGROUND_COLORS:       # Up to a second each on a PS4.
                 self.art.later.put(lambda kind=kind: self.tile_background(kind))
+        if not self.running_path:           # Not while a paused game needs the memory.
+            self.art.make_ahead(self.games)
         self.apply_lightbar()
         self.apply_mic()
         if args.message:
@@ -6371,7 +6461,7 @@ class Home:
                 self.bg_index += 1
                 self.set_background(self.current_background(), animate=True)
                 self.bg_switch_at = self.t + 12.0
-        self.bg_mix = min(1.0, self.bg_mix + dt / (0.3 if motion != "full" else 0.4 if self.ps5_layout else 0.7))
+        self.bg_mix = min(1.0, self.bg_mix + dt / (0.3 if motion != "full" else 0.3 if self.ps5_layout else 0.7))
 
         step = self.tile_small + TILE_GAP
         before = self.tiles_before(step)
@@ -7509,6 +7599,7 @@ class Home:
         last = time.monotonic()
         self.input.last_input = last
         reload_requested = []
+        shown = self.quick
         signal.signal(signal.SIGUSR1, lambda *_: reload_requested.append(True))
         while True:
             if reload_requested and self.result is None:
@@ -7534,6 +7625,13 @@ class Home:
             self.update(dt)
             self.draw()
             pygame.display.flip()
+            if not shown:
+                shown = True
+                try:
+                    with open(HOME_SHOWN, "w"):
+                        pass
+                except OSError:
+                    pass
             if self.fade_out is not None and self.fade_out >= 1.0:
                 return self.result
             # Each frame is drawn on the CPU, a whole core at 4K. Left alone, with no transition

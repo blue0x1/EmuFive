@@ -3,6 +3,7 @@
 sound, storage, saves, logs and the few things that need root (through ps5-admin)."""
 
 import errno
+import fcntl
 import glob
 import hashlib
 import json
@@ -651,6 +652,25 @@ def controller_microphones():
             if m and re.search(r"sony|054c|wireless.controller|dualsense|dualshock", m.group(2), re.I):
                 found.append(int(m.group(1)))
     return found
+
+
+def touchpad_pressed():
+    """Whether a controller's touchpad is pressed: Linux has the touchpad as a device of its own."""
+    for name_file in glob.glob("/sys/class/input/event*/device/name"):
+        try:
+            with open(name_file) as f:
+                if not f.read().strip().endswith("Touchpad"):
+                    continue
+            device = os.open("/dev/input/" + name_file.split("/")[4], os.O_RDONLY | os.O_NONBLOCK)
+            try:
+                keys = fcntl.ioctl(device, 0x80604518, bytes(96))       # EVIOCGKEY: the pressed keys.
+            finally:
+                os.close(device)
+            if keys[0x110 // 8] >> (0x110 % 8) & 1:         # BTN_LEFT
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def set_controller_mic(on):
