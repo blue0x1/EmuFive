@@ -71,6 +71,7 @@ class Game:
         self.title = os.path.basename(path.rstrip("/"))
         self.title_id = ""
         self.version = ""
+        self.full_hd = False    # It draws for 1080p on its own; the others are told the TV is 4K.
         self.file = image_file(path) or path    # What is copied or deleted: the .exfat file.
         self.zar = os.path.isfile(path) and path.lower().endswith(".zar")
         self.sys_dir = os.path.join(path, "sce_sys")
@@ -86,6 +87,7 @@ class Game:
                 self.title = name.replace("™", "").replace("®", "").strip()
             self.title_id = param.get("titleId", "")
             self.version = param.get("contentVersion", "")
+            self.full_hd = bool(int(param.get("attribute3") or 0) & 4)     # As in VideoOutGetOutputStatus.
         except (OSError, ValueError, AttributeError):
             pass
         # A .zar keeps the key it had before its title ID was read (its play time and options).

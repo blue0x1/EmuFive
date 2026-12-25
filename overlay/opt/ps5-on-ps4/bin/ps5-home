@@ -3279,10 +3279,20 @@ class GameMenu(RowList):
                 Row("toggle", "Hide from the home screen", entry.get("hidden", False),
                     ok=lambda: self.flip("hidden")),
                 Row("header", "Game settings")]
-        if unreal.supported(g.title_id, g.version):
+        # An Unreal game's settings are read from its eboot.bin once, which takes some seconds.
+        settings = h.poll.get("unreal " + g.key, lambda: unreal.table(g), 3600.0)
+        if settings is None:
+            rows.append(Row("info", "Picture sharpness", "…"))
+        elif settings:
             rows.append(self.sharpness_row())
             rows.append(Row("info", "Sharper is slower. A new choice works at once; the game's own needs a restart."))
+        else:
+            rows.append(self.output_row())
+            rows.append(Row("info", "Sharper is slower. Some games always draw at one size. "
+                                    "Used the next time the game starts."))
         for key, label, _ in store.GAME_OPTIONS:
+            if key == "output_1080p" and not settings:
+                continue        # Picture sharpness has it.
             rows.append(Row("toggle", label, entry.get(key, False), ok=lambda k=key: self.flip(k)))
         for key, label, _ in store.SPEED_OPTIONS:
             rows.append(Row("toggle", label, h.games_store.speed(g.key, g.title_id, h.settings, key),
@@ -3319,23 +3329,34 @@ class GameMenu(RowList):
                        ("Doesn't work", lambda: show("broken"))], title="Report a test"))
 
     def sharpness_row(self):
-        h, g = self.home, self.game
-        current = h.games_store.sharpness(g.key, g.title_id)
+        """For an Unreal game: the size of its 3D picture (unreal.py)."""
+        store_, g = self.home.games_store, self.game
+        return self.picture_row(unreal.choices(g.title_id, g.version), store_.sharpness(g.key, g.title_id),
+                                lambda value: store_.update(g.key, sharpness=value))
+
+    def output_row(self):
+        """For any other game: the TV the game is told it has, 1080p or 4K."""
+        store_, g = self.home.games_store, self.game
+        return self.picture_row(store.OUTPUTS, store_.output(g.key, self.home.settings, g.full_hd),
+                                lambda value: store_.set_output(g.key, value))
+
+    def picture_row(self, choices, current, save):
+        h = self.home
+        values = [value for value, _ in choices]
 
         def choose(value):
             if value is not None and value != current:
-                h.games_store.update(g.key, sharpness=value)
+                save(value)
                 h.games_changed = True
 
         def step(n):
-            index = unreal.VALUES.index(current) + n
-            if 0 <= index < len(unreal.VALUES):
+            index = values.index(current) + n if current in values else 0
+            if 0 <= index < len(values):
                 h.sounds.play("move")
-                choose(unreal.VALUES[index])
+                choose(values[index])
 
-        return Row("choice", "Picture sharpness", dict(unreal.CHOICES)[current],
-                   ok=lambda: h.push(Picker(h, "Picture sharpness", [(t, v) for v, t in unreal.CHOICES],
-                                            current, choose)),
+        return Row("choice", "Picture sharpness", dict(choices).get(current, str(current)),
+                   ok=lambda: h.push(Picker(h, "Picture sharpness", [(t, v) for v, t in choices], current, choose)),
                    left=lambda: step(-1), right=lambda: step(1))
 
     def flip_speed(self, key):

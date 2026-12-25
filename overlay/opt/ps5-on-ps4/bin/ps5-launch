@@ -224,6 +224,8 @@ def main():
         os.remove(PAUSED)
     except OSError:
         pass
+    # Before the start: the first pictures must have the right size already (KytyPS5 keeps their memory).
+    unreal_settings = unreal.table(game)
     started = time.monotonic()
     child = subprocess.Popen(args)
     # A stop request for the launcher goes to the game.
@@ -236,7 +238,7 @@ def main():
         pass
     # Picture sharpness (Unreal games). Read from the file each time: it can change in the game's
     # menu while the game is paused.
-    sharpness = unreal.start(child.pid, game.title_id, game.version,
+    sharpness = unreal.start(child.pid, unreal_settings,
                              lambda: store.Games(profile["id"]).sharpness(game.key, game.title_id))
     code, for_memory = wait_watching_memory(child)
     if sharpness:
@@ -261,9 +263,11 @@ def settings_used(settings, games, game):
     for name, label, _ in store.SPEED_OPTIONS:
         used.append(label + (" on" if games.speed(game.key, game.title_id, settings, name) else " off"))
     entry = games.get(game.key)
-    if unreal.supported(game.title_id, game.version):
+    if unreal.table(game):
         used.append("Picture sharpness " + (f"{value}%" if (value := games.sharpness(game.key, game.title_id))
                                             else "the game's own"))
+    elif entry.get("output_4k"):
+        used.append("Picture sharpness 4K")
     for name, label, _ in store.GAME_OPTIONS:
         if entry.get(name) or settings.data.get("default_" + name):
             used.append(label)

@@ -7666,5 +7666,23 @@
 "de": "Schärfer ist langsamer. Eine neue Wahl wirkt sofort; „Wie im Spiel“ braucht einen Neustart des Spiels.",
 "it": "Più nitida è più lenta. La nuova scelta vale subito; quella del gioco richiede il riavvio.",
 "pt": "Quanto mais nítida, mais lento. A nova escolha vale na hora; a do próprio jogo exige reiniciá-lo."
+},
+"Sharper is slower. Some games always draw at one size. Used the next time the game starts.": {
+"ar": "كلما زادت الحدة قلّت السرعة. بعض الألعاب ترسم دائمًا بحجم واحد. يُستخدم عند تشغيل اللعبة في المرة القادمة.",
+"fr": "Plus c'est net, plus c'est lent. Certains jeux gardent toujours la même taille. S'applique au prochain lancement du jeu.",
+"tr": "Keskinlik arttıkça hız düşer. Bazı oyunlar hep aynı boyutta çizer. Oyun bir sonraki açılışında kullanılır.",
+"es": "Cuanto más nítida, más lento. Algunos juegos dibujan siempre al mismo tamaño. Se usa la próxima vez que se inicie el juego.",
+"de": "Schärfer ist langsamer. Manche Spiele zeichnen immer in derselben Größe. Gilt beim nächsten Start des Spiels.",
+"it": "Più nitida è più lenta. Alcuni giochi disegnano sempre alla stessa dimensione. Vale dal prossimo avvio del gioco.",
+"pt": "Quanto mais nítida, mais lento. Alguns jogos desenham sempre no mesmo tamanho. Vale na próxima vez que o jogo iniciar."
+},
+"Faster": {
+"ar": "أسرع",
+"fr": "Plus rapide",
+"tr": "Daha hızlı",
+"es": "Más rápida",
+"de": "Schneller",
+"it": "Più veloce",
+"pt": "Mais rápida"
 }
 }

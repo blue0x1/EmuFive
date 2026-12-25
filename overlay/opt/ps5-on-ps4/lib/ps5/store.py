@@ -152,6 +152,10 @@ SPEED_OPTIONS = [
 SPEED_DEFAULTS = {
     "PPSA15246": {"gpu_submit_thread": False, "fewer_memory_traps": False},  # Teardown, PS4 Pro.
 }
+# Picture sharpness of games that are not Unreal's: the TV the game is told it has. With a screen
+# this large KytyPS5 says 4K, also with KYTY_OUTPUT_1080P. It comes last, after "Render at 1920x1080".
+OUTPUT_4K = ["--screen-width", "3840", "--screen-height", "2160"]
+OUTPUTS = [("1080p", "1080p  ·  Faster"), ("4k", "4K  ·  Sharper")]
 # Picture sharpness (unreal.py) for games where the game's own is far too slow: title ID -> choice.
 SHARPNESS_DEFAULTS = {"PPSA30568": 80}      # Invincible VS: below 1 FPS with its own.
 
@@ -452,10 +456,22 @@ class Games:
         value = self.get(key).get("sharpness")
         return value if isinstance(value, int) and value in unreal.VALUES else SHARPNESS_DEFAULTS.get(title_id, 0)
 
+    def output(self, key, settings, full_hd):
+        """What a game that is not Unreal's draws for, "1080p" or "4k": its choice here, else the
+        setting for all games, else its own (`full_hd`: 1080p, system.Game)."""
+        entry = self.get(key)
+        if entry.get("output_4k"):
+            return "4k"
+        return "1080p" if entry.get("output_1080p") or settings["default_output_1080p"] or full_hd else "4k"
+
+    def set_output(self, key, value):
+        self.update(key, output_4k=value == "4k", output_1080p=value == "1080p")
+
     def _chosen(self, key, settings):
         entry = self.get(key)
-        return [option for name, _, option in GAME_OPTIONS
-                if entry.get(name) or (settings is not None and settings.data.get("default_" + name))]
+        chosen = [option for name, _, option in GAME_OPTIONS
+                  if entry.get(name) or (settings is not None and settings.data.get("default_" + name))]
+        return chosen + [OUTPUT_4K] if entry.get("output_4k") else chosen
 
     def add_play_time(self, key, seconds):
         entry = self.get(key)
