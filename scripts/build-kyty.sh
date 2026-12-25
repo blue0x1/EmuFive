@@ -8,6 +8,12 @@
 # build resets that checkout to KYTY_COMMIT first; _Build/ stays, so rebuilds
 # are incremental.
 #
+# The PS4 build is optimized with a recording of which code games use most
+# (patches/kytyps5/profile, made while playing Invincible VS on a PS4 Pro). Code changed
+# since then is built as usual. To make a new one: build with -fprofile-generate -mllvm
+# -runtime-counter-relocation -mllvm -disable-vp=true, play with LLVM_PROFILE_FILE=x%c.profraw,
+# then llvm-profdata merge -text, with the source folder replaced by @SRC@.
+#
 # KYTY_ARCH=x86-64-v3 builds the same source for a PC instead (build/kytyps5/
 # _Build/pc/kyty_emulator, for testing on the PC; nothing is packed).
 set -euo pipefail
@@ -46,11 +52,23 @@ version="${KYTY_COMMIT:0:7}+$(cd "$PATCHES" && cat ./*.patch | sha256sum | cut -
 log "Build environment"
 docker build -q -t "$IMAGE" -f "$ROOT/docker/kyty-build.Dockerfile" "$ROOT/docker" > /dev/null
 
+profile=""
+if [ "$ARCH" = btver2 ]; then
+    mkdir -p "$SRC/_Build"
+    xz -dc "$PATCHES/profile/kyty.proftext.xz" | sed 's#@SRC@/#/src/#g' > "$SRC/_Build/kyty.proftext"
+    profile="-fprofile-use=/src/_Build/kyty.profdata -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin"
+fi
+
 log "Building KytyPS5 $version for $ARCH"
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$SRC:/src" -w /src "$IMAGE" sh -euc "
+    if [ -n '$profile' ]; then
+        \$(ls /usr/bin/llvm-profdata /usr/bin/llvm-profdata-* /usr/lib/llvm-*/bin/llvm-profdata 2>/dev/null | head -n 1) \
+            merge -o _Build/kyty.profdata _Build/kyty.proftext
+    fi
     cmake -S . -B $BUILD_DIR -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-        -DKYTY_BUILD_LAUNCHER=OFF -DKYTY_HOST_ARCH=$ARCH -DKYTY_DEBUG_INFO=OFF
+        -DKYTY_BUILD_LAUNCHER=OFF -DKYTY_HOST_ARCH=$ARCH -DKYTY_DEBUG_INFO=OFF \
+        '-DCMAKE_C_FLAGS=$profile' '-DCMAKE_CXX_FLAGS=$profile'
     cmake --build $BUILD_DIR --target kyty_emulator --parallel"
 
 if [ "$ARCH" != btver2 ]; then

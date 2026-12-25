@@ -1,0 +1,413 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Subject: [PATCH] buffer cache: wait only for the tick that writes the bytes
+
+Before the CPU used memory the GPU writes, everything handed to the GPU had to
+finish. Now only the work that writes those bytes has to. Direct buffers are
+kept, and color clears of unsigned integer formats are done on the GPU.
+
+Invincible VS on a PS4 Pro: 9.3 to 11 FPS in a fight.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a83af3d6..fa736f22 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -364,6 +364,7 @@ endfunction()
+ add_gpu_blit_shader(gpu_blit_fs_triangle gpu_blit_fs_triangle.vert)
+ add_gpu_blit_shader(gpu_blit_color_to_ms_depth gpu_blit_color_to_ms_depth.frag)
+ add_gpu_blit_shader(gpu_predicated_clear gpu_predicated_clear.frag)
++add_gpu_blit_shader(gpu_predicated_clear_uint gpu_predicated_clear.frag -DCLEAR_UINT=1)
+ add_gpu_blit_shader(gpu_video_out_overlay gpu_video_out_overlay.frag)
+ add_gpu_blit_shader(gpu_video_out_fsr gpu_video_out_fsr.frag)
+ add_gpu_blit_shader(gpu_imgui_hdr gpu_video_out_overlay.frag -DIMGUI_HDR=1)
+diff --git a/src/graphics/host_gpu/renderer/cache/bufferCache.cpp b/src/graphics/host_gpu/renderer/cache/bufferCache.cpp
+index 0f88d5d9..bc02785a 100644
+--- a/src/graphics/host_gpu/renderer/cache/bufferCache.cpp
++++ b/src/graphics/host_gpu/renderer/cache/bufferCache.cpp
+@@ -458,9 +458,12 @@ void BufferCache::JoinOverlap(BufferId new_id, BufferId overlap_id, bool accumul
+ 		DeleteBuffer(overlap_id);
+ 		return;
+ 	}
+-	if (overlap.IsDirect() && IsDirectPending(overlap.CpuAddress(), overlap.Size())) {
++	if (overlap.IsDirect()) {
+ 		// The new copy uploads from guest memory: let the GPU finish writing it first.
+-		m_scheduler.Wait(m_direct_pending_tick);
++		if (const auto tick = DirectPendingTick(overlap.CpuAddress(), overlap.Size()); tick != 0) {
++			m_scheduler.Wait(tick);
++			m_direct_pending.Finished(tick);
++		}
+ 	}
+ 	new_buffer.CopyFrom(m_scheduler.Current(), overlap, 0,
+ 	                    overlap.CpuAddress() - new_buffer.CpuAddress(), overlap.Size());
+@@ -499,6 +502,7 @@ BufferId BufferCache::CreateBuffer(uint64_t vaddr, uint64_t size) {
+ 	                                overlap.end - overlap.begin,
+ 	                                std::span<const DirectBind>(binds));
+ 	const auto& buffer = m_slot_buffers[id];
++	m_direct_created += binds.empty() ? 0 : 1;
+ 	SetVulkanObjectNameF(m_graphics.device, buffer.Handle(),
+ 	                     "Kyty.GameBuffer[guest=0x{:016x} size=0x{:x}]", overlap.begin,
+ 	                     overlap.end - overlap.begin);
+@@ -774,7 +778,8 @@ void BufferCache::ForgetColorMetadataChecks(uint64_t vaddr, uint64_t size) {
+ }
+ 
+ bool BufferCache::IsRegionGpuModified(uint64_t vaddr, uint64_t size) {
+-	return m_memory_tracker.IsRegionGpuModified(vaddr, size) || IsDirectPending(vaddr, size);
++	return m_memory_tracker.IsRegionGpuModified(vaddr, size) ||
++	       DirectPendingTick(vaddr, size) != 0;
+ }
+ 
+ bool BufferCache::HasGpuDirtyBytes(uint64_t vaddr, uint64_t size) {
+@@ -805,6 +810,9 @@ void BufferCache::RunGarbageCollector() {
+ 		m_total_used_memory = m_graphics.GetDeviceMemoryUsage();
+ 	}
+ 	if (GraphicContext::GpuMemoryLogEnabled() && (tick % 64u) == 0) {
++		Log::WriteToConsoleAndLog(
++		    fmt::format("Direct buffers by frame {}: {} made, {} waits for GPU writes, {} ticks open\n",
++		                tick, m_direct_created, m_direct_waits, m_direct_pending.Size()));
+ 		for (const uint64_t age: {16u, 80u}) {
+ 			uint64_t count = 0, bytes = 0, dirty = 0;
+ 			m_lru_cache.ForEachItemBelow(tick > age ? tick - age : 0, [&](BufferId id) {
+@@ -832,6 +840,9 @@ void BufferCache::RunGarbageCollector() {
+ 	size_t                retire_count = 0;
+ 	m_lru_cache.ForEachItemBelow(tick - age, [&](BufferId id) {
+ 		auto& buffer = m_slot_buffers[id];
++		if (buffer.IsDirect()) {
++			return false; // It is guest memory: removing it frees nothing, and binding it again waits.
++		}
+ 		m_memory_tracker.ValidateGpuDirtyOwnership(m_gpu_modified_ranges, buffer.CpuAddress(),
+ 		                                           buffer.Size(), "garbage collection");
+ 		const bool dirty = m_memory_tracker.IsRegionGpuModified(buffer.CpuAddress(), buffer.Size());
+@@ -945,14 +956,22 @@ void WaitGpuWritesTo(uint64_t vaddr, uint64_t size) {
+ 
+ void BufferCache::WaitDirectWrites(uint64_t vaddr, uint64_t size) {
+ 	static const bool all = std::getenv("KYTY_GPU_SHARED_WAIT_ALL") != nullptr;
+-	if (all) {
++	if (!all) {
++		m_direct_pending.EndWindow(m_scheduler.CurrentTick()); // The last draw is recorded.
++		if (const auto tick = DirectPendingTick(vaddr, size); tick != 0) {
++			Common::PerfTrace::Add(Common::PerfTrace::BufferDownload, 0);
++			m_direct_waits++;
++			m_scheduler.Wait(tick);
++			m_direct_pending.Finished(tick);
++		}
++		return;
++	}
++	{
+ 		// Shaders also write guest memory by address, which no binding records.
+ 		const auto* owner = m_page_table.Find(vaddr >> PageTable::kPageBits);
+ 		if (owner == nullptr || !*owner || !m_slot_buffers[*owner].IsDirect()) {
+ 			return;
+ 		}
+-	} else if (!IsDirectPending(vaddr, size)) {
+-		return;
+ 	}
+ 	const auto tick = m_scheduler.CurrentTick();
+ 	if (m_direct_wait_tick == tick) {
+@@ -961,7 +980,12 @@ void BufferCache::WaitDirectWrites(uint64_t vaddr, uint64_t size) {
+ 	Common::PerfTrace::Add(Common::PerfTrace::BufferDownload, 0);
+ 	m_scheduler.Wait(tick);
+ 	m_direct_wait_tick = m_scheduler.CurrentTick();
+-	m_direct_pending   = {};
++	m_direct_pending.Finished(tick);
++}
++
++void BufferCache::EndDrawWindow() {
++	m_draw_window++;
++	m_direct_pending.EndWindow(m_scheduler.CurrentTick());
+ }
+ 
+ void BufferCache::InitDirectMemory() {
+@@ -1283,19 +1307,17 @@ bool BufferCache::PrepareDirect(uint64_t vaddr, uint64_t size, std::vector<Direc
+ }
+ 
+ void BufferCache::NoteDirectWrite(uint64_t vaddr, uint64_t size) {
+-	m_direct_pending.Add(vaddr, size);
+-	m_direct_pending_tick = m_scheduler.CurrentTick();
++	// Forget finished ticks without asking the driver.
++	const auto& master = m_scheduler.GetMasterSemaphore();
++	while (m_direct_pending.Oldest() != 0 && master.IsFree(m_direct_pending.Oldest())) {
++		m_direct_pending.Finished(m_direct_pending.Oldest());
++	}
++	m_direct_pending.Note(m_scheduler.CurrentTick(), vaddr, size);
+ }
+ 
+-bool BufferCache::IsDirectPending(uint64_t vaddr, uint64_t size) {
+-	if (m_direct_pending.Empty()) {
+-		return false;
+-	}
+-	if (m_scheduler.IsFree(m_direct_pending_tick)) {
+-		m_direct_pending = {};
+-		return false;
+-	}
+-	return m_direct_pending.Intersects(vaddr, size);
++uint64_t BufferCache::DirectPendingTick(uint64_t vaddr, uint64_t size) {
++	return m_direct_pending.Find(vaddr, size,
++	                             [this](uint64_t tick) { return m_scheduler.IsFree(tick); });
+ }
+ 
+ } // namespace Libs::Graphics
+diff --git a/src/graphics/host_gpu/renderer/cache/bufferCache.h b/src/graphics/host_gpu/renderer/cache/bufferCache.h
+index 14bf34fe..2076ae99 100644
+--- a/src/graphics/host_gpu/renderer/cache/bufferCache.h
++++ b/src/graphics/host_gpu/renderer/cache/bufferCache.h
+@@ -9,6 +9,7 @@
+ #include "graphics/host_gpu/rangeSet.h"
+ #include "graphics/host_gpu/renderer/cache/faultManager.h"
+ #include "graphics/host_gpu/renderer/cache/multiLevelPageTable.h"
++#include "graphics/host_gpu/renderer/cache/pendingWrites.h"
+ #include "graphics/host_gpu/renderer/cache/streamBuffer.h"
+ 
+ #include <array>
+@@ -61,7 +62,7 @@ public:
+ 	void                   InvalidateMemory(uint64_t vaddr, uint64_t size);
+ 	void                   ReadMemory(uint64_t vaddr, uint64_t size, bool is_write = false);
+ 	// Ends the draw window, whose draws share the stream copies of CPU-written ranges.
+-	void                   EndDrawWindow() noexcept { m_draw_window++; }
++	void                   EndDrawWindow();
+ 	[[nodiscard]] uint64_t DrawWindow() const noexcept { return m_draw_window; }
+ 	[[nodiscard]] Buffer&  GetBuffer(BufferId id) { return m_slot_buffers[id]; }
+ 	[[nodiscard]] BufferId FindBuffer(uint64_t vaddr, uint64_t size);
+@@ -160,7 +161,8 @@ private:
+ 	[[nodiscard]] vk::DeviceMemory DirectChunk(uint64_t chunk);
+ 	[[nodiscard]] bool PrepareDirect(uint64_t vaddr, uint64_t size, std::vector<DirectBind>* binds);
+ 	void               NoteDirectWrite(uint64_t vaddr, uint64_t size);
+-	[[nodiscard]] bool IsDirectPending(uint64_t vaddr, uint64_t size);
++	// The tick that still writes these bytes of a direct buffer, or 0.
++	[[nodiscard]] uint64_t DirectPendingTick(uint64_t vaddr, uint64_t size);
+ 	[[nodiscard]] uint32_t DirectChunkType(uint64_t chunk, bool* busy);
+ 	[[nodiscard]] bool     IsGarlicChunkAt(uint64_t vaddr, uint64_t size);
+ 
+@@ -207,8 +209,9 @@ private:
+ 	std::set<int>                                     m_seen_guest_types;
+ 	bool                                              m_direct_failed = false;
+ 	std::map<uint64_t, vk::DeviceMemory>              m_direct_chunks;
+-	RangeSet                                          m_direct_pending;
+-	uint64_t                                          m_direct_pending_tick = 0;
++	PendingWrites                                     m_direct_pending;
++	uint64_t                                          m_direct_created      = 0;
++	uint64_t                                          m_direct_waits        = 0;
+ 	uint64_t                                          m_direct_wait_tick    = 0;
+ 	uint64_t                                          m_total_used_memory  = 0;
+ 	uint64_t m_trigger_gc_memory  = 1ull * 1024 * 1024 * 1024;
+diff --git a/src/graphics/host_gpu/renderer/cache/pendingWrites.h b/src/graphics/host_gpu/renderer/cache/pendingWrites.h
+new file mode 100644
+index 00000000..8b8244c6
+--- /dev/null
++++ b/src/graphics/host_gpu/renderer/cache/pendingWrites.h
+@@ -0,0 +1,83 @@
++#ifndef EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_PENDINGWRITES_H_
++#define EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_PENDINGWRITES_H_
++
++#include "graphics/host_gpu/rangeSet.h"
++
++#include <cstdint>
++#include <deque>
++#include <utility>
++#include <vector>
++
++namespace Libs::Graphics {
++
++// EmuFive GPU-shared memory: guest memory the GPU is writing, by the tick that writes it. A reader
++// waits only for the last tick that writes its bytes, and finished ticks are forgotten. (One set
++// with the newest tick never emptied while the GPU had work, so old writes kept causing waits.)
++class PendingWrites final {
++public:
++	void Note(uint64_t tick, uint64_t vaddr, uint64_t size) {
++		Set(tick).Add(vaddr, size);
++		m_window.emplace_back(vaddr, size);
++		m_window_tick = m_window.size() == 1 ? tick : m_window_tick;
++	}
++
++	// The draw or dispatch whose writes were noted is recorded. If the command buffer was
++	// submitted while it was being prepared, the writes happen in the tick after it.
++	void EndWindow(uint64_t tick) {
++		if (m_window.empty()) {
++			return;
++		}
++		if (tick != m_window_tick) {
++			auto& set = Set(tick);
++			for (const auto& [vaddr, size]: m_window) {
++				set.Add(vaddr, size);
++			}
++		}
++		m_window.clear();
++	}
++
++	// The newest unfinished tick that writes these bytes, or 0.
++	template <typename IsFree>
++	[[nodiscard]] uint64_t Find(uint64_t vaddr, uint64_t size, IsFree&& is_free) {
++		for (auto it = m_ticks.rbegin(); it != m_ticks.rend(); ++it) {
++			if (it->second.Intersects(vaddr, size)) {
++				const auto tick = it->first;
++				if (!is_free(tick)) {
++					return tick;
++				}
++				Finished(tick);
++				return 0;
++			}
++		}
++		return 0;
++	}
++
++	// This tick and all before it are finished.
++	void Finished(uint64_t tick) {
++		while (!m_ticks.empty() && m_ticks.front().first <= tick) {
++			m_ticks.pop_front();
++		}
++	}
++
++	[[nodiscard]] uint64_t Oldest() const noexcept {
++		return m_ticks.empty() ? 0 : m_ticks.front().first;
++	}
++	[[nodiscard]] size_t Size() const noexcept { return m_ticks.size(); }
++
++private:
++	RangeSet& Set(uint64_t tick) {
++		if (m_ticks.empty() || m_ticks.back().first < tick) {
++			m_ticks.emplace_back(tick, RangeSet {});
++		}
++		EXIT_IF(m_ticks.back().first != tick);
++		return m_ticks.back().second;
++	}
++
++	std::deque<std::pair<uint64_t, RangeSet>>  m_ticks; // Oldest first.
++	std::vector<std::pair<uint64_t, uint64_t>> m_window;
++	uint64_t                                   m_window_tick = 0;
++};
++
++} // namespace Libs::Graphics
++
++#endif // EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_PENDINGWRITES_H_
+diff --git a/src/graphics/host_gpu/renderer/cache/textureCache.cpp b/src/graphics/host_gpu/renderer/cache/textureCache.cpp
+index db558a52..711360c1 100644
+--- a/src/graphics/host_gpu/renderer/cache/textureCache.cpp
++++ b/src/graphics/host_gpu/renderer/cache/textureCache.cpp
+@@ -27,8 +27,10 @@
+ #include <cinttypes>
+ #include <cstring>
+ #include <limits>
++#include <map>
+ #include <mutex>
+ #include <span>
++#include <string>
+ #include <tuple>
+ #include <utility>
+ #include <vulkan/vulkan_format_traits.hpp>
+@@ -1208,6 +1210,26 @@ void TextureCache::MaterializeColorClear(ImageId id, const ImageDesc& desc,
+ 				return;
+ 			}
+ 		}
++		if (GraphicContext::GpuMemoryLogEnabled()) {
++			std::scoped_lock lock {m_lock};
++			const auto&      image  = m_slot_images[id];
++			const auto       reason = fmt::format(
++                "{} {}x{} samples {} layers {} type {} attachment {} format-ok {} clear-shader-ok {} "
++                      "compression {} target {} gpu {} buffer-modified {} cpu-dirty {}",
++                vk::to_string(view.format), desc.info.extent.width, desc.info.extent.height,
++                image.info.samples, count, static_cast<int>(desc.type),
++                static_cast<bool>(image.backing.usage & vk::ImageUsageFlagBits::eColorAttachment),
++                static_cast<bool>(m_graphics.GetFormatProperties(view.format).optimalTilingFeatures &
++                                  vk::FormatFeatureFlagBits::eColorAttachment),
++                m_blit_helper.CanPredicatedClear(view.format),
++                static_cast<int>(desc.info.metadata.compression), image.usage.render_target,
++                image.IsGpuModified(), image.IsBufferModified(), image.IsCpuDirty());
++			static std::map<std::string, uint64_t> seen;
++			if (const auto times = ++seen[reason]; (times & (times - 1)) == 0) {
++				Log::WriteToConsoleAndLog(
++				    fmt::format("Color metadata readback x{}: {}\n", times, reason));
++			}
++		}
+ 		// Finish native metadata writes before reading backing bytes. This can submit the
+ 		// scheduler, so discovery runs before final draw uploads and never holds the texture
+ 		// lock across it.
+diff --git a/src/graphics/host_gpu/renderer/image/blitHelper.cpp b/src/graphics/host_gpu/renderer/image/blitHelper.cpp
+index e8a2ee00..c8b804cc 100644
+--- a/src/graphics/host_gpu/renderer/image/blitHelper.cpp
++++ b/src/graphics/host_gpu/renderer/image/blitHelper.cpp
+@@ -5,6 +5,7 @@
+ #include "gpu_blit_shaders/gpu_blit_color_to_ms_depth_spv.h"
+ #include "gpu_blit_shaders/gpu_blit_fs_triangle_spv.h"
+ #include "gpu_blit_shaders/gpu_predicated_clear_spv.h"
++#include "gpu_blit_shaders/gpu_predicated_clear_uint_spv.h"
+ #include "graphics/host_gpu/graphicContext.h"
+ #include "graphics/host_gpu/renderer/commandScheduler.h"
+ #include "graphics/host_gpu/renderer/image/image.h"
+@@ -61,7 +62,8 @@ BlitHelper::BlitHelper(GraphicContext& graphics, CommandScheduler& scheduler)
+ 	RequireVulkanSuccess(
+ 	    m_graphics.device.createPipelineLayout(&layout_info, nullptr, &m_clear_pipeline_layout),
+ 	    "create predicated clear pipeline layout");
+-	m_clear_shader = CompileSPV(GPU_PREDICATED_CLEAR_SPV, m_graphics.device);
++	m_clear_shader      = CompileSPV(GPU_PREDICATED_CLEAR_SPV, m_graphics.device);
++	m_clear_uint_shader = CompileSPV(GPU_PREDICATED_CLEAR_UINT_SPV, m_graphics.device);
+ }
+ 
+ BlitHelper::~BlitHelper() {
+@@ -71,6 +73,7 @@ BlitHelper::~BlitHelper() {
+ 	for (const auto& pipeline: m_clear_pipelines) {
+ 		m_graphics.device.destroyPipeline(pipeline.handle, nullptr);
+ 	}
++	m_graphics.device.destroyShaderModule(m_clear_uint_shader, nullptr);
+ 	m_graphics.device.destroyShaderModule(m_clear_shader, nullptr);
+ 	m_graphics.device.destroyPipelineLayout(m_clear_pipeline_layout, nullptr);
+ 	m_graphics.device.destroyDescriptorSetLayout(m_clear_descriptor_layout, nullptr);
+@@ -222,8 +225,7 @@ void BlitHelper::ReinterpretColorAsMsDepth(Image& source, Image& destination) {
+ bool BlitHelper::CanPredicatedClear(vk::Format format) const {
+ 	const auto limit = m_graphics.GetPhysicalDeviceProperties().limits.maxPushConstantsSize;
+ 	const std::string_view numeric = vk::componentNumericFormat(format, 0);
+-	return limit >= sizeof(float) * 4 * 8 + sizeof(uint32_t) * 2 && numeric != "UINT" &&
+-	       numeric != "SINT" && vk::componentCount(format) != 0 &&
++	return limit >= sizeof(float) * 4 * 8 + sizeof(uint32_t) * 2 && numeric != "SINT" && vk::componentCount(format) != 0 &&
+ 	       !vk::isCompressed(format);
+ }
+ 
+@@ -240,7 +242,9 @@ vk::Pipeline BlitHelper::GetClearPipeline(PipelineKey key) {
+ 	stages[0].module = m_vertex_shader;
+ 	stages[0].pName  = "main";
+ 	stages[1].stage  = vk::ShaderStageFlagBits::eFragment;
+-	stages[1].module = m_clear_shader;
++	stages[1].module = std::string_view(vk::componentNumericFormat(key.format, 0)) == "UINT"
++	                       ? m_clear_uint_shader
++	                       : m_clear_shader;
+ 	stages[1].pName  = "main";
+ 
+ 	vk::PipelineVertexInputStateCreateInfo   vertex_input {};
+diff --git a/src/graphics/host_gpu/renderer/image/blitHelper.h b/src/graphics/host_gpu/renderer/image/blitHelper.h
+index e8be131b..a556fd6b 100644
+--- a/src/graphics/host_gpu/renderer/image/blitHelper.h
++++ b/src/graphics/host_gpu/renderer/image/blitHelper.h
+@@ -59,6 +59,7 @@ private:
+ 	vk::DescriptorSetLayout m_clear_descriptor_layout = nullptr;
+ 	vk::PipelineLayout      m_clear_pipeline_layout   = nullptr;
+ 	vk::ShaderModule        m_clear_shader            = nullptr;
++	vk::ShaderModule        m_clear_uint_shader       = nullptr;
+ 	std::vector<Pipeline>   m_clear_pipelines;
+ };
+ 
+diff --git a/src/graphics/host_gpu/shaders/gpu_predicated_clear.frag b/src/graphics/host_gpu/shaders/gpu_predicated_clear.frag
+index 35b9b85e..4cbea235 100644
+--- a/src/graphics/host_gpu/shaders/gpu_predicated_clear.frag
++++ b/src/graphics/host_gpu/shaders/gpu_predicated_clear.frag
+@@ -1,16 +1,22 @@
+ #version 450
+ 
++#ifdef CLEAR_UINT
++#define COLOR uvec4
++#else
++#define COLOR vec4
++#endif
++
+ // Clears a color target to the key TileManager::CheckColorClear found for this slice, without
+ // conditional rendering (which hangs the PS4's GPUs). Every pixel takes the same branch.
+ layout(set = 0, binding = 0, std430) readonly buffer Predicates { uint data[]; } predicates;
+ 
+ layout(push_constant, std430) uniform Clear {
+-	vec4 colors[8]; // TileManager::ColorClearSlots
++	COLOR colors[8]; // TileManager::ColorClearSlots
+ 	uint first;     // slice * ColorClearSlots
+ 	uint keys;
+ } params;
+ 
+-layout(location = 0) out vec4 color;
++layout(location = 0) out COLOR color;
+ 
+ void main() {
+ 	for (uint key = 0u; key < 8u; key++) {

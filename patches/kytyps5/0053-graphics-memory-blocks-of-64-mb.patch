@@ -1,0 +1,61 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Subject: [PATCH] graphics: take GPU memory in blocks of 64 MB
+
+VMA took GPU memory in blocks of 256 MB and gives one back only when nothing is
+left in it. On a PS4 (5.9 GB for everything) mostly empty blocks pushed the game
+into the swap file: a fight in Invincible VS took over 4 minutes to load.
+
+The memory log also says how much of the blocks is used.
+
+diff --git a/src/graphics/host_gpu/graphicContext.h b/src/graphics/host_gpu/graphicContext.h
+index 62103827..39997e4d 100644
+--- a/src/graphics/host_gpu/graphicContext.h
++++ b/src/graphics/host_gpu/graphicContext.h
+@@ -137,6 +137,8 @@ struct GraphicContext {
+ 		uint64_t usage        = 0; // Whole process, as reported by VK_EXT_memory_budget.
+ 		uint64_t budget       = 0;
+ 		uint32_t allocations  = 0;
++		uint64_t in_use       = 0; // Of our own allocator: what is used of the blocks it holds.
++		uint64_t in_blocks    = 0;
+ 		bool     device_local = false;
+ 	};
+ 	[[nodiscard]] uint32_t GetHeapUsage(std::span<HeapUsage, VK_MAX_MEMORY_HEAPS> heaps) const;
+diff --git a/src/graphics/host_gpu/renderer/commandScheduler.cpp b/src/graphics/host_gpu/renderer/commandScheduler.cpp
+index 8cee6716..999fb043 100644
+--- a/src/graphics/host_gpu/renderer/commandScheduler.cpp
++++ b/src/graphics/host_gpu/renderer/commandScheduler.cpp
+@@ -497,8 +497,9 @@ void CommandScheduler::QueueSubmit(vk::CommandBuffer buffer, SubmitInfo& submit,
+ 		const auto count = graphics.GetHeapUsage(heaps);
+ 		std::string text = fmt::format("GPU memory {} tick {}:", when, tick);
+ 		for (uint32_t i = 0; i < count; i++) {
+-			text += fmt::format(" heap{}{} {}/{} MB ({} allocs)", i, heaps[i].device_local ? "(vram)" : "",
+-			                    heaps[i].usage >> 20u, heaps[i].budget >> 20u, heaps[i].allocations);
++			text += fmt::format(" heap{}{} {}/{} MB ({} allocs, {} of {} MB used)", i, heaps[i].device_local ? "(vram)" : "",
++			                    heaps[i].usage >> 20u, heaps[i].budget >> 20u, heaps[i].allocations,
++			                    heaps[i].in_use >> 20u, heaps[i].in_blocks >> 20u);
+ 		}
+ 		// What the kernel driver itself has placed, for every process.
+ 		for (const char* name: {"vram", "gtt"}) {
+diff --git a/src/graphics/host_gpu/vma.cpp b/src/graphics/host_gpu/vma.cpp
+index 53cbe98b..c311fc52 100644
+--- a/src/graphics/host_gpu/vma.cpp
++++ b/src/graphics/host_gpu/vma.cpp
+@@ -49,6 +49,9 @@ bool GraphicContext::CreateAllocator() {
+ 	info.pVulkanFunctions = &functions;
+ 	info.vulkanApiVersion = VULKAN_TARGET_API_VERSION;
+ 	info.flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
++	// VMA takes memory in blocks of 256 MB and gives one back only when nothing is left in it. On a
++	// PS4 (5.9 GB for everything) mostly empty blocks pushed the game into the swap file.
++	info.preferredLargeHeapBlockSize = 64ull * 1024 * 1024;
+ 	if (memory_budget_ext_enabled) {
+ 		info.flags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
+ 	}
+@@ -209,6 +212,8 @@ uint32_t GraphicContext::GetHeapUsage(std::span<HeapUsage, VK_MAX_MEMORY_HEAPS>
+ 		heaps[heap] = {.usage        = budgets[heap].usage,
+ 		               .budget       = budgets[heap].budget,
+ 		               .allocations  = budgets[heap].statistics.allocationCount,
++		               .in_use       = budgets[heap].statistics.allocationBytes,
++		               .in_blocks    = budgets[heap].statistics.blockBytes,
+ 		               .device_local = static_cast<bool>(properties.flags &
+ 		                                                 vk::MemoryHeapFlagBits::eDeviceLocal)};
+ 	}

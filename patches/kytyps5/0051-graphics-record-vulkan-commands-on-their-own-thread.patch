@@ -1,0 +1,1117 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Subject: [PATCH] graphics: record the Vulkan commands on a thread of their own (KYTY_GPU_RECORD_THREAD)
+
+One thread read the game's GPU commands, prepared every draw and recorded the
+Vulkan commands. With KYTY_GPU_RECORD_THREAD=1 (needs the submit thread of
+patch 0040) a second one records them, so the work is on three cores.
+
+While the file named by KYTY_GPU_RECORD_OFF_FILE is there, the old way is used:
+both can be compared in one running scene.
+
+diff --git a/src/graphics/host_gpu/renderer/commandRecorder.cpp b/src/graphics/host_gpu/renderer/commandRecorder.cpp
+new file mode 100644
+index 00000000..0f6ecb89
+--- /dev/null
++++ b/src/graphics/host_gpu/renderer/commandRecorder.cpp
+@@ -0,0 +1,757 @@
++#include "graphics/host_gpu/renderer/commandRecorder.h"
++
++#include "common/assert.h"
++
++#include <algorithm>
++#include <atomic>
++#include <cstddef>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <memory>
++#include <thread>
++#include <tuple>
++#include <type_traits>
++#include <utility>
++
++#if defined(__x86_64__) || defined(_M_X64)
++#include <immintrin.h>
++#endif
++
++namespace Libs::Graphics::CommandRecorder {
++
++namespace {
++
++using Table = std::remove_cvref_t<decltype(VULKAN_HPP_DEFAULT_DISPATCHER)>;
++
++constexpr size_t   Align       = 16;
++constexpr uint64_t RingSize    = 4u << 20u;
++constexpr uint64_t MaxRecord   = 256u << 10u; // Larger commands wait and are called directly.
++constexpr uint64_t PublishSize = 8u << 10u;   // Handed over in pieces: the caches are not shared.
++
++struct alignas(Align) Record {
++	void (*run)(void* arguments) = nullptr; // nullptr: skip to the start of the ring.
++	uint64_t size                = 0;       // With this header.
++};
++
++struct Ring {
++	std::unique_ptr<std::byte[]> storage;
++	std::byte*                   data = nullptr;
++	std::jthread                 thread;
++
++	// The producer's.
++	alignas(64) uint64_t write = 0;
++	uint64_t published_local   = 0;
++	uint64_t read_seen         = 0;
++	// Shared.
++	alignas(64) std::atomic<uint64_t> published {0};
++	std::atomic<uint32_t> reader_sleeps {0};
++	alignas(64) std::atomic<uint64_t> done {0};
++	std::atomic<uint32_t> writer_sleeps {0};
++	std::atomic<bool>     stop {false};
++};
++
++Table                        g_driver; // The driver's own functions.
++Ring                         g_ring;
++std::atomic<VkCommandBuffer> g_owned {VK_NULL_HANDLE};
++std::atomic<bool>            g_running {false};
++thread_local bool            t_recorder = false;
++
++constexpr uint64_t RoundUp(uint64_t value) {
++	return (value + (Align - 1)) & ~static_cast<uint64_t>(Align - 1);
++}
++
++void Pause() {
++#if defined(__x86_64__) || defined(_M_X64)
++	_mm_pause();
++#else
++	std::this_thread::yield();
++#endif
++}
++
++// Waits until `value` passes `is_ready`: a short spin, then asleep. The sleeper sets its flag
++// before it looks again and the other side looks at the flag after it stored (both seq_cst), so a
++// wake-up cannot be missed.
++template <typename Ready>
++uint64_t WaitFor(std::atomic<uint64_t>& value, std::atomic<uint32_t>& sleeps, Ready&& is_ready) {
++	for (int i = 0; i < 400; i++) {
++		if (const auto now = value.load(std::memory_order_acquire); is_ready(now)) {
++			return now;
++		}
++		Pause();
++	}
++	for (;;) {
++		sleeps.store(1);
++		if (const auto now = value.load(); is_ready(now)) {
++			sleeps.store(0);
++			return now;
++		}
++		sleeps.wait(1);
++	}
++}
++
++void Wake(std::atomic<uint32_t>& sleeps) {
++	if (sleeps.load() != 0 && sleeps.exchange(0) != 0) {
++		sleeps.notify_all();
++	}
++}
++
++void ThreadRun() {
++	t_recorder    = true;
++	uint64_t read = 0;
++	for (;;) {
++		const auto end = WaitFor(g_ring.published, g_ring.reader_sleeps,
++		                         [read](uint64_t now) { return now != read || g_ring.stop.load(); });
++		if (end == read) {
++			return; // Stopped, with nothing left.
++		}
++		while (read != end) {
++			auto* record = reinterpret_cast<Record*>(g_ring.data + (read % RingSize));
++			if (record->run != nullptr) {
++				record->run(record + 1);
++			}
++			read += record->size;
++			g_ring.done.store(read);
++			Wake(g_ring.writer_sleeps);
++		}
++	}
++}
++
++// Room for one record of up to `size` bytes in one piece.
++Record* Reserve(uint64_t size) {
++	auto       at   = g_ring.write % RingSize;
++	const auto skip = at + size > RingSize ? RingSize - at : 0;
++	const auto end  = g_ring.write + skip + size;
++	if (end - g_ring.read_seen > RingSize) {
++		Publish();
++		g_ring.read_seen = WaitFor(g_ring.done, g_ring.writer_sleeps,
++		                           [end](uint64_t now) { return end - now <= RingSize; });
++	}
++	if (skip != 0) {
++		new (g_ring.data + at) Record {nullptr, skip};
++		g_ring.write += skip;
++		at = 0;
++	}
++	return new (g_ring.data + at) Record {};
++}
++
++void Commit(uint64_t size) {
++	g_ring.write += size;
++	if (g_ring.write - g_ring.published_local >= PublishSize) {
++		Publish();
++	}
++}
++
++bool Owned(VkCommandBuffer buffer) noexcept {
++	return buffer != VK_NULL_HANDLE && buffer == g_owned.load(std::memory_order_relaxed);
++}
++
++// Copies of what a command points to, after its arguments.
++class Data {
++public:
++	explicit Data(std::byte* at): m_at(at) {}
++
++	template <typename T>
++	const T* Copy(const T* source, size_t count) {
++		static_assert(std::is_trivially_copyable_v<T> && alignof(T) <= Align);
++		if (source == nullptr || count == 0) {
++			return nullptr;
++		}
++		auto* copy = m_at;
++		std::memcpy(copy, source, sizeof(T) * count);
++		m_at += RoundUp(sizeof(T) * count);
++		return reinterpret_cast<const T*>(copy);
++	}
++	const void* CopyBytes(const void* source, size_t size) {
++		return Copy(static_cast<const std::byte*>(source), size);
++	}
++	[[nodiscard]] std::byte* End() const { return m_at; }
++
++private:
++	std::byte* m_at;
++};
++
++template <typename T>
++constexpr uint64_t SizeOf(const T* source, size_t count) {
++	return source == nullptr ? 0 : RoundUp(sizeof(T) * count);
++}
++
++template <typename F>
++struct Signature;
++template <typename R, typename... A>
++struct Signature<R(VKAPI_PTR*)(A...)> {
++	using Arguments = std::tuple<A...>;
++	using Result    = R;
++};
++
++template <auto Member>
++using FunctionOf = std::remove_cvref_t<decltype(std::declval<Table>().*Member)>;
++
++template <auto Member>
++void RunRecord(void* arguments) {
++	using Arguments = typename Signature<FunctionOf<Member>>::Arguments;
++	using Result    = typename Signature<FunctionOf<Member>>::Result;
++	const auto& values = *std::launder(static_cast<const Arguments*>(arguments));
++	if constexpr (std::is_same_v<Result, VkResult>) {
++		const auto result = std::apply(g_driver.*Member, values);
++		if (result != VK_SUCCESS) {
++			EXIT("recording a command buffer failed: %d\n", static_cast<int>(result));
++		}
++	} else {
++		std::apply(g_driver.*Member, values);
++	}
++}
++
++// Queues the command: `fill` gets a Data with room for `size` bytes and returns the arguments.
++template <auto Member, typename Fill>
++void Queue(uint64_t size, Fill&& fill) {
++	using Arguments = typename Signature<FunctionOf<Member>>::Arguments;
++	static_assert(alignof(Arguments) <= Align && std::is_trivially_destructible_v<Arguments>);
++	constexpr auto head   = sizeof(Record) + RoundUp(sizeof(Arguments));
++	auto*          record = Reserve(head + size);
++	auto*          base   = reinterpret_cast<std::byte*>(record);
++	Data           data(base + head);
++	new (base + sizeof(Record)) Arguments(fill(data));
++	record->run  = &RunRecord<Member>;
++	record->size = static_cast<uint64_t>(data.End() - base);
++	EXIT_IF(record->size > head + size);
++	Commit(record->size);
++}
++
++// A command queued with its data when it is ours and fits; false: the caller calls the driver.
++bool Takes(VkCommandBuffer buffer, uint64_t size, bool plain = true) {
++	if (!Owned(buffer)) {
++		return false;
++	}
++	if (!plain || size > MaxRecord) {
++		Sync();
++		return false;
++	}
++	return true;
++}
++
++template <typename T>
++constexpr bool IsData = std::is_pointer_v<T> && (std::is_const_v<std::remove_pointer_t<T>> ||
++                                                 std::is_void_v<std::remove_pointer_t<T>>);
++
++// Commands without pointers to data are queued as they are; the others wait for the recorder.
++template <auto Member, typename F>
++struct Simple;
++template <auto Member, typename... A>
++struct Simple<Member, void(VKAPI_PTR*)(VkCommandBuffer, A...)> {
++	static VKAPI_ATTR void VKAPI_CALL Run(VkCommandBuffer buffer, A... arguments) {
++		if (Owned(buffer)) {
++			if constexpr ((!IsData<A> && ...)) {
++				Queue<Member>(0, [&](Data&) {
++					return std::tuple<VkCommandBuffer, A...> {buffer, arguments...};
++				});
++				return;
++			} else {
++				Sync();
++			}
++		}
++		(g_driver.*Member)(buffer, arguments...);
++	}
++};
++
++VKAPI_ATTR VkResult VKAPI_CALL Begin(VkCommandBuffer buffer, const VkCommandBufferBeginInfo* info) {
++	if (!Takes(buffer, 0, info->pNext == nullptr && info->pInheritanceInfo == nullptr)) {
++		return g_driver.vkBeginCommandBuffer(buffer, info);
++	}
++	Queue<&Table::vkBeginCommandBuffer>(SizeOf(info, 1), [&](Data& data) {
++		return std::tuple {buffer, data.Copy(info, 1)};
++	});
++	return VK_SUCCESS;
++}
++
++VKAPI_ATTR VkResult VKAPI_CALL End(VkCommandBuffer buffer) {
++	if (!Takes(buffer, 0)) {
++		return g_driver.vkEndCommandBuffer(buffer);
++	}
++	Queue<&Table::vkEndCommandBuffer>(0, [&](Data&) { return std::tuple {buffer}; });
++	return VK_SUCCESS;
++}
++
++VKAPI_ATTR void VKAPI_CALL PushConstants(VkCommandBuffer buffer, VkPipelineLayout layout,
++                                         VkShaderStageFlags stages, uint32_t offset, uint32_t size,
++                                         const void* values) {
++	if (!Takes(buffer, size)) {
++		return g_driver.vkCmdPushConstants(buffer, layout, stages, offset, size, values);
++	}
++	Queue<&Table::vkCmdPushConstants>(RoundUp(size), [&](Data& data) {
++		return std::tuple {buffer, layout, stages, offset, size, data.CopyBytes(values, size)};
++	});
++}
++
++VKAPI_ATTR void VKAPI_CALL UpdateBuffer(VkCommandBuffer buffer, VkBuffer target, VkDeviceSize offset,
++                                        VkDeviceSize size, const void* values) {
++	if (!Takes(buffer, size)) {
++		return g_driver.vkCmdUpdateBuffer(buffer, target, offset, size, values);
++	}
++	Queue<&Table::vkCmdUpdateBuffer>(RoundUp(size), [&](Data& data) {
++		return std::tuple {buffer, target, offset, size, data.CopyBytes(values, size)};
++	});
++}
++
++VKAPI_ATTR void VKAPI_CALL SetBlendConstants(VkCommandBuffer buffer, const float values[4]) {
++	if (!Takes(buffer, 0)) {
++		return g_driver.vkCmdSetBlendConstants(buffer, values);
++	}
++	Queue<&Table::vkCmdSetBlendConstants>(SizeOf(values, 4), [&](Data& data) {
++		return std::tuple {buffer, data.Copy(values, 4)};
++	});
++}
++
++template <auto Member, typename T>
++VKAPI_ATTR void VKAPI_CALL SetArray(VkCommandBuffer buffer, uint32_t first, uint32_t count,
++                                    const T* values) {
++	if (!Takes(buffer, SizeOf(values, count))) {
++		return (g_driver.*Member)(buffer, first, count, values);
++	}
++	Queue<Member>(SizeOf(values, count), [&](Data& data) {
++		return std::tuple {buffer, first, count, data.Copy(values, count)};
++	});
++}
++
++template <auto Member, typename T>
++VKAPI_ATTR void VKAPI_CALL SetWithCount(VkCommandBuffer buffer, uint32_t count, const T* values) {
++	if (!Takes(buffer, SizeOf(values, count))) {
++		return (g_driver.*Member)(buffer, count, values);
++	}
++	Queue<Member>(SizeOf(values, count), [&](Data& data) {
++		return std::tuple {buffer, count, data.Copy(values, count)};
++	});
++}
++
++VKAPI_ATTR void VKAPI_CALL BindDescriptorSets(VkCommandBuffer buffer, VkPipelineBindPoint point,
++                                              VkPipelineLayout layout, uint32_t first,
++                                              uint32_t count, const VkDescriptorSet* sets,
++                                              uint32_t offset_count, const uint32_t* offsets) {
++	const auto size = SizeOf(sets, count) + SizeOf(offsets, offset_count);
++	if (!Takes(buffer, size)) {
++		return g_driver.vkCmdBindDescriptorSets(buffer, point, layout, first, count, sets,
++		                                        offset_count, offsets);
++	}
++	Queue<&Table::vkCmdBindDescriptorSets>(size, [&](Data& data) {
++		const auto* set_copy    = data.Copy(sets, count);
++		const auto* offset_copy = data.Copy(offsets, offset_count);
++		return std::tuple {buffer,   point,        layout,     first, count,
++		                   set_copy, offset_count, offset_copy};
++	});
++}
++
++template <auto Member>
++VKAPI_ATTR void VKAPI_CALL BindVertexBuffers2(VkCommandBuffer buffer, uint32_t first, uint32_t count,
++                                              const VkBuffer* buffers, const VkDeviceSize* offsets,
++                                              const VkDeviceSize* sizes,
++                                              const VkDeviceSize* strides) {
++	const auto size = SizeOf(buffers, count) + SizeOf(offsets, count) + SizeOf(sizes, count) +
++	                  SizeOf(strides, count);
++	if (!Takes(buffer, size)) {
++		return (g_driver.*Member)(buffer, first, count, buffers, offsets, sizes, strides);
++	}
++	Queue<Member>(size, [&](Data& data) {
++		const auto* buffer_copy = data.Copy(buffers, count);
++		const auto* offset_copy = data.Copy(offsets, count);
++		const auto* size_copy   = data.Copy(sizes, count);
++		const auto* stride_copy = data.Copy(strides, count);
++		return std::tuple {buffer,      first,     count,      buffer_copy,
++		                   offset_copy, size_copy, stride_copy};
++	});
++}
++
++// What a descriptor write points to: images, buffers or texel buffers, by its type.
++enum class WriteKind { Image, Buffer, Texel, Other };
++
++WriteKind KindOf(VkDescriptorType type) {
++	switch (type) {
++		case VK_DESCRIPTOR_TYPE_SAMPLER:
++		case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
++		case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
++		case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
++		case VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT: return WriteKind::Image;
++		case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
++		case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
++		case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC:
++		case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC: return WriteKind::Buffer;
++		case VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER:
++		case VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER: return WriteKind::Texel;
++		default: return WriteKind::Other;
++	}
++}
++
++template <auto Member>
++VKAPI_ATTR void VKAPI_CALL PushDescriptorSet(VkCommandBuffer buffer, VkPipelineBindPoint point,
++                                             VkPipelineLayout layout, uint32_t set, uint32_t count,
++                                             const VkWriteDescriptorSet* writes) {
++	const auto direct = [&] { (g_driver.*Member)(buffer, point, layout, set, count, writes); };
++	if (!Owned(buffer)) {
++		return direct();
++	}
++	auto size  = SizeOf(writes, count);
++	bool plain = true;
++	for (uint32_t i = 0; i < count; i++) {
++		const auto& write = writes[i];
++		switch (KindOf(write.descriptorType)) {
++			case WriteKind::Image: size += SizeOf(write.pImageInfo, write.descriptorCount); break;
++			case WriteKind::Buffer: size += SizeOf(write.pBufferInfo, write.descriptorCount); break;
++			case WriteKind::Texel:
++				size += SizeOf(write.pTexelBufferView, write.descriptorCount);
++				break;
++			case WriteKind::Other: plain = false; break;
++		}
++		plain = plain && write.pNext == nullptr;
++	}
++	if (!Takes(buffer, size, plain)) {
++		return direct();
++	}
++	Queue<Member>(size, [&](Data& data) {
++		auto* copies = const_cast<VkWriteDescriptorSet*>(data.Copy(writes, count));
++		for (uint32_t i = 0; i < count; i++) {
++			auto& write = copies[i];
++			switch (KindOf(write.descriptorType)) {
++				case WriteKind::Image:
++					write.pImageInfo = data.Copy(write.pImageInfo, write.descriptorCount);
++					break;
++				case WriteKind::Buffer:
++					write.pBufferInfo = data.Copy(write.pBufferInfo, write.descriptorCount);
++					break;
++				case WriteKind::Texel:
++					write.pTexelBufferView = data.Copy(write.pTexelBufferView, write.descriptorCount);
++					break;
++				case WriteKind::Other: break;
++			}
++		}
++		return std::tuple {buffer, point, layout, set, count,
++		                   static_cast<const VkWriteDescriptorSet*>(copies)};
++	});
++}
++
++template <typename T>
++bool NoChain(const T* items, uint32_t count) {
++	return std::all_of(items, items + count, [](const T& item) { return item.pNext == nullptr; });
++}
++
++VKAPI_ATTR void VKAPI_CALL PipelineBarrier(VkCommandBuffer buffer, VkPipelineStageFlags source,
++                                           VkPipelineStageFlags target, VkDependencyFlags flags,
++                                           uint32_t memory_count, const VkMemoryBarrier* memory,
++                                           uint32_t buffer_count,
++                                           const VkBufferMemoryBarrier* buffers,
++                                           uint32_t image_count, const VkImageMemoryBarrier* images) {
++	const auto size = SizeOf(memory, memory_count) + SizeOf(buffers, buffer_count) +
++	                  SizeOf(images, image_count);
++	if (!Takes(buffer, size,
++	           NoChain(memory, memory_count) && NoChain(buffers, buffer_count) &&
++	               NoChain(images, image_count))) {
++		return g_driver.vkCmdPipelineBarrier(buffer, source, target, flags, memory_count, memory,
++		                                     buffer_count, buffers, image_count, images);
++	}
++	Queue<&Table::vkCmdPipelineBarrier>(size, [&](Data& data) {
++		const auto* memory_copy = data.Copy(memory, memory_count);
++		const auto* buffer_copy = data.Copy(buffers, buffer_count);
++		const auto* image_copy  = data.Copy(images, image_count);
++		return std::tuple {buffer,       source,       target,      flags,       memory_count,
++		                   memory_copy,  buffer_count, buffer_copy, image_count, image_copy};
++	});
++}
++
++template <auto Member>
++VKAPI_ATTR void VKAPI_CALL PipelineBarrier2(VkCommandBuffer buffer, const VkDependencyInfo* info) {
++	const auto size = SizeOf(info, 1) + SizeOf(info->pMemoryBarriers, info->memoryBarrierCount) +
++	                  SizeOf(info->pBufferMemoryBarriers, info->bufferMemoryBarrierCount) +
++	                  SizeOf(info->pImageMemoryBarriers, info->imageMemoryBarrierCount);
++	if (!Takes(buffer, size,
++	           info->pNext == nullptr && NoChain(info->pMemoryBarriers, info->memoryBarrierCount) &&
++	               NoChain(info->pBufferMemoryBarriers, info->bufferMemoryBarrierCount) &&
++	               NoChain(info->pImageMemoryBarriers, info->imageMemoryBarrierCount))) {
++		return (g_driver.*Member)(buffer, info);
++	}
++	Queue<Member>(size, [&](Data& data) {
++		auto* copy            = const_cast<VkDependencyInfo*>(data.Copy(info, 1));
++		copy->pMemoryBarriers = data.Copy(info->pMemoryBarriers, info->memoryBarrierCount);
++		copy->pBufferMemoryBarriers =
++		    data.Copy(info->pBufferMemoryBarriers, info->bufferMemoryBarrierCount);
++		copy->pImageMemoryBarriers =
++		    data.Copy(info->pImageMemoryBarriers, info->imageMemoryBarrierCount);
++		return std::tuple {buffer, static_cast<const VkDependencyInfo*>(copy)};
++	});
++}
++
++template <auto Member>
++VKAPI_ATTR void VKAPI_CALL BeginRendering(VkCommandBuffer buffer, const VkRenderingInfo* info) {
++	const auto size = SizeOf(info, 1) + SizeOf(info->pColorAttachments, info->colorAttachmentCount) +
++	                  SizeOf(info->pDepthAttachment, 1) + SizeOf(info->pStencilAttachment, 1);
++	if (!Takes(buffer, size,
++	           info->pNext == nullptr &&
++	               NoChain(info->pColorAttachments, info->colorAttachmentCount) &&
++	               NoChain(info->pDepthAttachment, info->pDepthAttachment != nullptr ? 1 : 0) &&
++	               NoChain(info->pStencilAttachment, info->pStencilAttachment != nullptr ? 1 : 0))) {
++		return (g_driver.*Member)(buffer, info);
++	}
++	Queue<Member>(size, [&](Data& data) {
++		auto* copy              = const_cast<VkRenderingInfo*>(data.Copy(info, 1));
++		copy->pColorAttachments = data.Copy(info->pColorAttachments, info->colorAttachmentCount);
++		copy->pDepthAttachment  = data.Copy(info->pDepthAttachment, 1);
++		copy->pStencilAttachment = data.Copy(info->pStencilAttachment, 1);
++		return std::tuple {buffer, static_cast<const VkRenderingInfo*>(copy)};
++	});
++}
++
++VKAPI_ATTR void VKAPI_CALL BeginConditional(VkCommandBuffer                           buffer,
++                                            const VkConditionalRenderingBeginInfoEXT* info) {
++	if (!Takes(buffer, 0, info->pNext == nullptr)) {
++		return g_driver.vkCmdBeginConditionalRenderingEXT(buffer, info);
++	}
++	Queue<&Table::vkCmdBeginConditionalRenderingEXT>(SizeOf(info, 1), [&](Data& data) {
++		return std::tuple {buffer, data.Copy(info, 1)};
++	});
++}
++
++VKAPI_ATTR void VKAPI_CALL CopyBuffer(VkCommandBuffer buffer, VkBuffer source, VkBuffer target,
++                                      uint32_t count, const VkBufferCopy* regions) {
++	if (!Takes(buffer, SizeOf(regions, count))) {
++		return g_driver.vkCmdCopyBuffer(buffer, source, target, count, regions);
++	}
++	Queue<&Table::vkCmdCopyBuffer>(SizeOf(regions, count), [&](Data& data) {
++		return std::tuple {buffer, source, target, count, data.Copy(regions, count)};
++	});
++}
++
++// vkCmdCopyImage and vkCmdResolveImage.
++template <auto Member, typename T>
++VKAPI_ATTR void VKAPI_CALL ImageToImage(VkCommandBuffer buffer, VkImage source,
++                                        VkImageLayout source_layout, VkImage target,
++                                        VkImageLayout target_layout, uint32_t count,
++                                        const T* regions) {
++	if (!Takes(buffer, SizeOf(regions, count))) {
++		return (g_driver.*Member)(buffer, source, source_layout, target, target_layout, count,
++		                          regions);
++	}
++	Queue<Member>(SizeOf(regions, count), [&](Data& data) {
++		return std::tuple {buffer,        source, source_layout,             target,
++		                   target_layout, count,  data.Copy(regions, count)};
++	});
++}
++
++VKAPI_ATTR void VKAPI_CALL BlitImage(VkCommandBuffer buffer, VkImage source,
++                                     VkImageLayout source_layout, VkImage target,
++                                     VkImageLayout target_layout, uint32_t count,
++                                     const VkImageBlit* regions, VkFilter filter) {
++	if (!Takes(buffer, SizeOf(regions, count))) {
++		return g_driver.vkCmdBlitImage(buffer, source, source_layout, target, target_layout, count,
++		                               regions, filter);
++	}
++	Queue<&Table::vkCmdBlitImage>(SizeOf(regions, count), [&](Data& data) {
++		return std::tuple {buffer, source,                     source_layout, target, target_layout,
++		                   count,  data.Copy(regions, count), filter};
++	});
++}
++
++VKAPI_ATTR void VKAPI_CALL BufferToImage(VkCommandBuffer buffer, VkBuffer source, VkImage target,
++                                         VkImageLayout layout, uint32_t count,
++                                         const VkBufferImageCopy* regions) {
++	if (!Takes(buffer, SizeOf(regions, count))) {
++		return g_driver.vkCmdCopyBufferToImage(buffer, source, target, layout, count, regions);
++	}
++	Queue<&Table::vkCmdCopyBufferToImage>(SizeOf(regions, count), [&](Data& data) {
++		return std::tuple {buffer, source, target, layout, count, data.Copy(regions, count)};
++	});
++}
++
++VKAPI_ATTR void VKAPI_CALL ImageToBuffer(VkCommandBuffer buffer, VkImage source, VkImageLayout layout,
++                                         VkBuffer target, uint32_t count,
++                                         const VkBufferImageCopy* regions) {
++	if (!Takes(buffer, SizeOf(regions, count))) {
++		return g_driver.vkCmdCopyImageToBuffer(buffer, source, layout, target, count, regions);
++	}
++	Queue<&Table::vkCmdCopyImageToBuffer>(SizeOf(regions, count), [&](Data& data) {
++		return std::tuple {buffer, source, layout, target, count, data.Copy(regions, count)};
++	});
++}
++
++// vkCmdClearColorImage and vkCmdClearDepthStencilImage.
++template <auto Member, typename T>
++VKAPI_ATTR void VKAPI_CALL ClearImage(VkCommandBuffer buffer, VkImage image, VkImageLayout layout,
++                                      const T* value, uint32_t count,
++                                      const VkImageSubresourceRange* ranges) {
++	const auto size = SizeOf(value, 1) + SizeOf(ranges, count);
++	if (!Takes(buffer, size)) {
++		return (g_driver.*Member)(buffer, image, layout, value, count, ranges);
++	}
++	Queue<Member>(size, [&](Data& data) {
++		const auto* value_copy = data.Copy(value, 1);
++		const auto* range_copy = data.Copy(ranges, count);
++		return std::tuple {buffer, image, layout, value_copy, count, range_copy};
++	});
++}
++
++VKAPI_ATTR void VKAPI_CALL ClearAttachments(VkCommandBuffer buffer, uint32_t count,
++                                            const VkClearAttachment* attachments,
++                                            uint32_t rect_count, const VkClearRect* rects) {
++	const auto size = SizeOf(attachments, count) + SizeOf(rects, rect_count);
++	if (!Takes(buffer, size)) {
++		return g_driver.vkCmdClearAttachments(buffer, count, attachments, rect_count, rects);
++	}
++	Queue<&Table::vkCmdClearAttachments>(size, [&](Data& data) {
++		const auto* attachment_copy = data.Copy(attachments, count);
++		const auto* rect_copy       = data.Copy(rects, rect_count);
++		return std::tuple {buffer, count, attachment_copy, rect_count, rect_copy};
++	});
++}
++
++// Every command the emulator may record. One that is missing here would reach the driver before
++// the queued ones: keep it complete (scripts: grep the renderer for new vk::CommandBuffer calls).
++// clang-format off
++#define KYTY_SIMPLE_COMMANDS(X) \
++	X(vkCmdBindPipeline) X(vkCmdBindIndexBuffer) X(vkCmdBindVertexBuffers) \
++	X(vkCmdDraw) X(vkCmdDrawIndexed) X(vkCmdDrawIndirect) X(vkCmdDrawIndexedIndirect) \
++	X(vkCmdDrawIndirectCount) X(vkCmdDrawIndexedIndirectCount) X(vkCmdDrawMeshTasksEXT) \
++	X(vkCmdDrawMeshTasksIndirectEXT) X(vkCmdDrawMeshTasksIndirectCountEXT) \
++	X(vkCmdDispatch) X(vkCmdDispatchBase) X(vkCmdDispatchBaseKHR) X(vkCmdDispatchIndirect) \
++	X(vkCmdFillBuffer) X(vkCmdEndRendering) X(vkCmdEndRenderingKHR) \
++	X(vkCmdBeginQuery) X(vkCmdEndQuery) X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp) \
++	X(vkCmdWriteTimestamp2) X(vkCmdWriteTimestamp2KHR) X(vkCmdCopyQueryPoolResults) \
++	X(vkCmdSetEvent) X(vkCmdResetEvent) X(vkCmdWaitEvents) X(vkCmdExecuteCommands) \
++	X(vkCmdSetLineWidth) X(vkCmdSetDepthBias) X(vkCmdSetDepthBounds) \
++	X(vkCmdSetStencilCompareMask) X(vkCmdSetStencilWriteMask) X(vkCmdSetStencilReference) \
++	X(vkCmdSetCullMode) X(vkCmdSetFrontFace) X(vkCmdSetPrimitiveTopology) \
++	X(vkCmdSetDepthTestEnable) X(vkCmdSetDepthWriteEnable) X(vkCmdSetDepthCompareOp) \
++	X(vkCmdSetDepthBoundsTestEnable) X(vkCmdSetStencilTestEnable) X(vkCmdSetStencilOp) \
++	X(vkCmdSetRasterizerDiscardEnable) X(vkCmdSetDepthBiasEnable) X(vkCmdSetPrimitiveRestartEnable) \
++	X(vkCmdSetAttachmentFeedbackLoopEnableEXT) X(vkCmdEndConditionalRenderingEXT) \
++	X(vkCmdBeginRenderPass) X(vkCmdNextSubpass) X(vkCmdEndRenderPass) \
++	X(vkCmdCopyBuffer2) X(vkCmdCopyImage2) X(vkCmdBlitImage2) X(vkCmdResolveImage2) \
++	X(vkCmdCopyBufferToImage2) X(vkCmdCopyImageToBuffer2) \
++	X(vkCmdBuildAccelerationStructuresKHR) X(vkCmdCopyAccelerationStructureKHR) \
++	X(vkCmdWriteAccelerationStructuresPropertiesKHR) \
++	X(vkCmdPushDescriptorSetWithTemplateKHR) X(vkCmdSetColorWriteMaskEXT) \
++	X(vkCmdSetColorBlendEnableEXT) X(vkCmdSetColorBlendEquationEXT) X(vkCmdSetVertexInputEXT) \
++	X(vkCmdBeginDebugUtilsLabelEXT) X(vkCmdEndDebugUtilsLabelEXT) X(vkCmdInsertDebugUtilsLabelEXT)
++// clang-format on
++
++template <auto Member>
++void Replace(FunctionOf<Member> function) {
++	auto& table = VULKAN_HPP_DEFAULT_DISPATCHER;
++	if (table.*Member != nullptr) {
++		table.*Member = function;
++	}
++}
++
++void Install() {
++	g_driver = VULKAN_HPP_DEFAULT_DISPATCHER;
++#define KYTY_REPLACE(name)                                                                         \
++	Replace<&Table::name>(&Simple<&Table::name, FunctionOf<&Table::name>>::Run);
++	KYTY_SIMPLE_COMMANDS(KYTY_REPLACE)
++#undef KYTY_REPLACE
++	Replace<&Table::vkBeginCommandBuffer>(&Begin);
++	Replace<&Table::vkEndCommandBuffer>(&End);
++	Replace<&Table::vkCmdPushConstants>(&PushConstants);
++	Replace<&Table::vkCmdUpdateBuffer>(&UpdateBuffer);
++	Replace<&Table::vkCmdSetBlendConstants>(&SetBlendConstants);
++	Replace<&Table::vkCmdSetViewport>(&SetArray<&Table::vkCmdSetViewport, VkViewport>);
++	Replace<&Table::vkCmdSetScissor>(&SetArray<&Table::vkCmdSetScissor, VkRect2D>);
++	Replace<&Table::vkCmdSetViewportWithCount>(
++	    &SetWithCount<&Table::vkCmdSetViewportWithCount, VkViewport>);
++	Replace<&Table::vkCmdSetScissorWithCount>(
++	    &SetWithCount<&Table::vkCmdSetScissorWithCount, VkRect2D>);
++	Replace<&Table::vkCmdBindDescriptorSets>(&BindDescriptorSets);
++	Replace<&Table::vkCmdBindVertexBuffers2>(&BindVertexBuffers2<&Table::vkCmdBindVertexBuffers2>);
++	Replace<&Table::vkCmdBindVertexBuffers2EXT>(
++	    &BindVertexBuffers2<&Table::vkCmdBindVertexBuffers2EXT>);
++	Replace<&Table::vkCmdPushDescriptorSetKHR>(
++	    &PushDescriptorSet<&Table::vkCmdPushDescriptorSetKHR>);
++	Replace<&Table::vkCmdPipelineBarrier>(&PipelineBarrier);
++	Replace<&Table::vkCmdPipelineBarrier2>(&PipelineBarrier2<&Table::vkCmdPipelineBarrier2>);
++	Replace<&Table::vkCmdPipelineBarrier2KHR>(&PipelineBarrier2<&Table::vkCmdPipelineBarrier2KHR>);
++	Replace<&Table::vkCmdBeginRendering>(&BeginRendering<&Table::vkCmdBeginRendering>);
++	Replace<&Table::vkCmdBeginRenderingKHR>(&BeginRendering<&Table::vkCmdBeginRenderingKHR>);
++	Replace<&Table::vkCmdBeginConditionalRenderingEXT>(&BeginConditional);
++	Replace<&Table::vkCmdCopyBuffer>(&CopyBuffer);
++	Replace<&Table::vkCmdCopyImage>(&ImageToImage<&Table::vkCmdCopyImage, VkImageCopy>);
++	Replace<&Table::vkCmdResolveImage>(&ImageToImage<&Table::vkCmdResolveImage, VkImageResolve>);
++	Replace<&Table::vkCmdBlitImage>(&BlitImage);
++	Replace<&Table::vkCmdCopyBufferToImage>(&BufferToImage);
++	Replace<&Table::vkCmdCopyImageToBuffer>(&ImageToBuffer);
++	Replace<&Table::vkCmdClearColorImage>(
++	    &ClearImage<&Table::vkCmdClearColorImage, VkClearColorValue>);
++	Replace<&Table::vkCmdClearDepthStencilImage>(
++	    &ClearImage<&Table::vkCmdClearDepthStencilImage, VkClearDepthStencilValue>);
++	Replace<&Table::vkCmdClearAttachments>(&ClearAttachments);
++}
++
++struct Callback {
++	Function function;
++	void*    context;
++};
++
++} // namespace
++
++void Start() {
++	EXIT_IF(g_running.load());
++	g_ring.storage = std::make_unique_for_overwrite<std::byte[]>(RingSize + Align);
++	const auto at  = reinterpret_cast<uintptr_t>(g_ring.storage.get());
++	g_ring.data    = g_ring.storage.get() + (RoundUp(at) - at);
++	Install();
++	g_running     = true;
++	g_ring.thread = std::jthread([] { ThreadRun(); });
++	printf("CommandRecorder: GPU record thread on\n");
++}
++
++void Stop() {
++	if (!g_running.load() || t_recorder) {
++		return;
++	}
++	Sync();
++	Own(nullptr);
++	g_ring.stop = true;
++	Wake(g_ring.reader_sleeps);
++	g_ring.thread.join();
++	g_running = false;
++}
++
++bool Running() noexcept {
++	return g_running.load(std::memory_order_relaxed);
++}
++
++bool OnRecorderThread() noexcept {
++	return t_recorder;
++}
++
++void Own(vk::CommandBuffer buffer) noexcept {
++	g_owned.store(static_cast<VkCommandBuffer>(buffer), std::memory_order_relaxed);
++}
++
++void Call(Function function, void* context) {
++	constexpr auto size   = sizeof(Record) + RoundUp(sizeof(Callback));
++	auto*          record = Reserve(size);
++	new (reinterpret_cast<std::byte*>(record) + sizeof(Record)) Callback {function, context};
++	record->run = [](void* arguments) {
++		const auto callback = *std::launder(static_cast<const Callback*>(arguments));
++		callback.function(callback.context);
++	};
++	record->size = size;
++	Commit(size);
++}
++
++void Publish() {
++	if (g_ring.write != g_ring.published_local) {
++		g_ring.published_local = g_ring.write;
++		g_ring.published.store(g_ring.write);
++		Wake(g_ring.reader_sleeps);
++	}
++}
++
++void Sync() {
++	Publish();
++	const auto end   = g_ring.write;
++	g_ring.read_seen = WaitFor(g_ring.done, g_ring.writer_sleeps,
++	                           [end](uint64_t now) { return now >= end; });
++}
++
++void SyncFor(vk::CommandBuffer buffer) {
++	if (Owned(static_cast<VkCommandBuffer>(buffer))) {
++		Sync();
++	}
++}
++
++} // namespace Libs::Graphics::CommandRecorder
+diff --git a/src/graphics/host_gpu/renderer/commandRecorder.h b/src/graphics/host_gpu/renderer/commandRecorder.h
+new file mode 100644
+index 00000000..5f443033
+--- /dev/null
++++ b/src/graphics/host_gpu/renderer/commandRecorder.h
+@@ -0,0 +1,40 @@
++#ifndef EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_COMMANDRECORDER_H_
++#define EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_COMMANDRECORDER_H_
++
++#include "graphics/host_gpu/vulkanCommon.h"
++
++// EmuFive: the GPU thread's Vulkan commands are recorded by a second thread.
++//
++// The emulator's calls go through Vulkan-Hpp's dispatch table. Install() puts functions there that
++// copy a command (with everything it points to) into a ring buffer when it is for the command
++// buffer the recorder owns; the recorder's thread takes the commands out in the same order and
++// calls the driver. Commands for any other command buffer go straight to the driver.
++//
++// One thread at a time may record into the owned command buffer, as Vulkan asks for anyway. A
++// command that is not copied (see the list in the .cpp) waits for the recorder and is then called
++// directly, so the order is always kept.
++namespace Libs::Graphics::CommandRecorder {
++
++using Function = void (*)(void* context);
++
++// Puts the functions in the dispatch table and starts the thread. Once, after the device is made.
++void Start();
++// Runs what is left and ends the thread.
++void Stop();
++[[nodiscard]] bool Running() noexcept;
++[[nodiscard]] bool OnRecorderThread() noexcept;
++
++// The command buffer whose commands are queued from now on (nullptr: none).
++void Own(vk::CommandBuffer buffer) noexcept;
++// Queues a call of `function` on the recorder's thread, after every command so far.
++void Call(Function function, void* context);
++// Hands over what is queued; without it a small remainder may wait for more commands.
++void Publish();
++// Waits until everything queued so far is done.
++void Sync();
++// Sync() when `buffer` is the owned one: before its handle goes to code with its own Vulkan calls.
++void SyncFor(vk::CommandBuffer buffer);
++
++} // namespace Libs::Graphics::CommandRecorder
++
++#endif // EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_COMMANDRECORDER_H_
+diff --git a/src/graphics/host_gpu/renderer/commandScheduler.cpp b/src/graphics/host_gpu/renderer/commandScheduler.cpp
+index a36a2c94..8cee6716 100644
+--- a/src/graphics/host_gpu/renderer/commandScheduler.cpp
++++ b/src/graphics/host_gpu/renderer/commandScheduler.cpp
+@@ -3,20 +3,39 @@
+ #include "common/assert.h"
+ #include "common/debugCounters.h"
+ #include "graphics/host_gpu/graphicContext.h"
++#include "graphics/host_gpu/renderer/commandRecorder.h"
+ 
+ #include <algorithm>
+ #include <array>
++#include <chrono>
+ #include <fmt/format.h>
+ #include <string>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <optional>
+ #include <thread>
++#include <unistd.h>
+ 
+ namespace Libs::Graphics {
+ 
+ static thread_local CommandScheduler* g_deferred_callback_scheduler = nullptr;
+ 
++// For comparing in one scene: while the file KYTY_GPU_RECORD_OFF_FILE names is there, the caller
++// records the commands itself and the second thread only submits them (as KYTY_GPU_SUBMIT_THREAD).
++static bool RecordsNow() {
++	static const char* off_file = std::getenv("KYTY_GPU_RECORD_OFF_FILE");
++	if (off_file == nullptr) {
++		return true;
++	}
++	static std::chrono::steady_clock::time_point next {};
++	static bool                                  records = true;
++	if (const auto now = std::chrono::steady_clock::now(); now >= next) {
++		next    = now + std::chrono::milliseconds(200);
++		records = access(off_file, F_OK) != 0;
++	}
++	return records;
++}
++
+ CommandScheduler::CommandPool::CommandPool(GraphicContext& graphics, MasterSemaphore& master)
+     : m_graphics(graphics), m_master(master) {
+ 	EXIT_IF(graphics.queue_family == static_cast<uint32_t>(-1));
+@@ -33,6 +52,9 @@ CommandScheduler::CommandPool::~CommandPool() {
+ }
+ 
+ size_t CommandScheduler::CommandPool::Grow() {
++	if (m_recorded) {
++		CommandRecorder::Sync();
++	}
+ 	const auto first = m_ticks.size();
+ 	m_ticks.resize(first + GrowStep);
+ 	m_buffers.resize(first + GrowStep);
+@@ -117,6 +139,9 @@ void CommandScheduler::Shutdown() {
+ 	DrainPriorityOperations();
+ 	if (m_threaded_submit) {
+ 		DrainSubmits();
++		if (m_recorded) {
++			CommandRecorder::Stop();
++		}
+ 		m_submit_thread.request_stop();
+ 		m_submit_available.notify_all();
+ 		if (m_submit_thread.joinable()) {
+@@ -309,6 +334,9 @@ CommandBuffer& CommandScheduler::Current() {
+ CommandBuffer& CommandScheduler::BeginCommand() {
+ 	EXIT_IF(!m_command.IsInvalid());
+ 	m_command.m_buffer = m_command_pool.Commit();
++	if (m_recorded) {
++		CommandRecorder::Own(RecordsNow() ? m_command.m_buffer : vk::CommandBuffer {});
++	}
+ 	m_command.Begin();
+ 	m_dynamic_state.Invalidate();
+ 	return m_command;
+@@ -326,8 +354,18 @@ uint64_t CommandScheduler::Submit(SubmitInfo submit) {
+ 			std::lock_guard lock(m_submit_mutex);
+ 			tick = m_master.NextTick();
+ 			m_submits.push_back({buffer, submit, tick});
++			m_submits_ready += m_recorded ? 0 : 1;
++		}
++		if (m_recorded) {
++			// The submit thread may take it once the recorder has recorded all of it.
++			CommandRecorder::Own(nullptr);
++			CommandRecorder::Call(
++			    [](void* context) { static_cast<CommandScheduler*>(context)->SubmitRecorded(); },
++			    this);
++			CommandRecorder::Publish();
++		} else {
++			m_submit_available.notify_one();
+ 		}
+-		m_submit_available.notify_one();
+ 	} else {
+ 		// Work the GPU thread queued must reach the queue first (presenting reads its frames).
+ 		m_graphics.DrainQueuedSubmits();
+@@ -339,7 +377,7 @@ uint64_t CommandScheduler::Submit(SubmitInfo submit) {
+ 	return tick;
+ }
+ 
+-void CommandScheduler::EnableSubmitThread() {
++void CommandScheduler::EnableSubmitThread(bool record) {
+ 	EXIT_IF(m_threaded_submit);
+ 	m_threaded_submit = true;
+ 	m_graphics.drain_queued_submits_context = this;
+@@ -349,38 +387,64 @@ void CommandScheduler::EnableSubmitThread() {
+ 	m_master.SetBeforeWait(
+ 	    [](void* context, uint64_t tick) { static_cast<CommandScheduler*>(context)->WaitSubmitted(tick); },
+ 	    this);
++	if (record) {
++		// A command buffer may be open already (the caches' setup): the caller finishes that one
++		// itself, and the recorder gets the next.
++		m_recorded = true;
++		m_command_pool.SetRecorded();
++		CommandRecorder::Start();
++	}
+ 	m_submit_thread = std::jthread([this](std::stop_token stop) { SubmitThread(stop); });
+ 	printf("CommandScheduler: GPU submit thread on\n");
+ }
+ 
++bool CommandScheduler::OnSubmitThread() const noexcept {
++	return CommandRecorder::OnRecorderThread() ||
++	       std::this_thread::get_id() == m_submit_thread.get_id();
++}
++
++void CommandScheduler::SubmitRecorded() {
++	{
++		std::lock_guard lock(m_submit_mutex);
++		m_submits_ready++;
++	}
++	m_submit_available.notify_one();
++}
++
+ void CommandScheduler::SubmitThread(std::stop_token stop) {
+-	for (;;) {
+-		QueuedSubmit item;
+-		{
+-			std::unique_lock lock(m_submit_mutex);
+-			m_submit_available.wait(lock, stop, [this] { return !m_submits.empty(); });
+-			if (m_submits.empty()) {
+-				return; // Stop requested with nothing left.
+-			}
+-			item = m_submits.front();
+-			m_submits.pop_front();
+-			m_submit_busy = true;
+-		}
+-		{
+-			Common::LockGuard lock(m_graphics.queue_mutex);
+-			QueueSubmit(item.buffer, item.submit, item.tick);
+-		}
+-		{
+-			std::lock_guard lock(m_submit_mutex);
+-			m_submitted_tick = item.tick;
+-			m_submit_busy    = false;
++	do {
++		std::unique_lock lock(m_submit_mutex);
++		m_submit_available.wait(lock, stop, [this] { return m_submits_ready != 0; });
++	} while (SubmitNext()); // False: stop requested with nothing left.
++}
++
++bool CommandScheduler::SubmitNext() {
++	QueuedSubmit item;
++	{
++		std::lock_guard lock(m_submit_mutex);
++		if (m_submits_ready == 0) {
++			return false;
+ 		}
+-		m_submit_done.notify_all();
++		m_submits_ready--;
++		item = m_submits.front();
++		m_submits.pop_front();
++		m_submit_busy = true;
++	}
++	{
++		Common::LockGuard lock(m_graphics.queue_mutex);
++		QueueSubmit(item.buffer, item.submit, item.tick);
++	}
++	{
++		std::lock_guard lock(m_submit_mutex);
++		m_submitted_tick = item.tick;
++		m_submit_busy    = false;
+ 	}
++	m_submit_done.notify_all();
++	return true;
+ }
+ 
+ void CommandScheduler::DrainSubmits() {
+-	if (!m_threaded_submit || std::this_thread::get_id() == m_submit_thread.get_id()) {
++	if (!m_threaded_submit || OnSubmitThread()) {
+ 		return;
+ 	}
+ 	std::unique_lock lock(m_submit_mutex);
+@@ -388,7 +452,7 @@ void CommandScheduler::DrainSubmits() {
+ }
+ 
+ void CommandScheduler::WaitSubmitted(uint64_t tick) {
+-	if (!m_threaded_submit || std::this_thread::get_id() == m_submit_thread.get_id()) {
++	if (!m_threaded_submit || OnSubmitThread()) {
+ 		return;
+ 	}
+ 	std::unique_lock lock(m_submit_mutex);
+diff --git a/src/graphics/host_gpu/renderer/commandScheduler.h b/src/graphics/host_gpu/renderer/commandScheduler.h
+index c07a0ade..11db9f35 100644
+--- a/src/graphics/host_gpu/renderer/commandScheduler.h
++++ b/src/graphics/host_gpu/renderer/commandScheduler.h
+@@ -24,7 +24,9 @@ public:
+ 
+ 	// KYTY_GPU_SUBMIT_THREAD: Submit queues the command buffer for a thread of its own, which
+ 	// hands it to Vulkan; the caller goes on recording at once. For the GPU thread's scheduler.
+-	void           EnableSubmitThread();
++	// With `record` (KYTY_GPU_RECORD_THREAD) that thread also records the command buffers
++	// (commandRecorder.h): the caller only queues the commands.
++	void           EnableSubmitThread(bool record);
+ 	// Waits until every command buffer queued so far has reached the Vulkan queue.
+ 	void           DrainSubmits();
+ 	void           Begin(HW::Context& registers, HW::UserConfig& user_config, HW::Shader& shaders);
+@@ -65,6 +67,9 @@ private:
+ 		KYTY_CLASS_NO_COPY(CommandPool);
+ 
+ 		vk::CommandBuffer Commit();
++		// Its command buffers are recorded by the recorder's thread, which must not run while the
++		// pool allocates more.
++		void SetRecorded() noexcept { m_recorded = true; }
+ 
+ 	private:
+ 		static constexpr size_t GrowStep = 4;
+@@ -76,7 +81,8 @@ private:
+ 		vk::CommandPool                m_pool = nullptr;
+ 		std::vector<vk::CommandBuffer> m_buffers;
+ 		std::vector<uint64_t>          m_ticks;
+-		size_t                         m_hint = 0;
++		size_t                         m_hint     = 0;
++		bool                           m_recorded = false;
+ 	};
+ 
+ 	enum class OperationState { Open, Draining, Closed };
+@@ -89,6 +95,9 @@ private:
+ 	void BeginNext();
+ 	void QueueSubmit(vk::CommandBuffer buffer, SubmitInfo& submit, uint64_t tick);
+ 	void SubmitThread(std::stop_token stop);
++	bool SubmitNext();
++	void SubmitRecorded();
++	bool OnSubmitThread() const noexcept;
+ 	void WaitSubmitted(uint64_t tick);
+ 	void PriorityOperationsThread(std::stop_token stop);
+ 	void QueueOperation(Common::UniqueFunction<void>&& operation, bool priority);
+@@ -114,10 +123,12 @@ private:
+ 		uint64_t          tick = 0;
+ 	};
+ 	bool                        m_threaded_submit = false;
++	bool                        m_recorded        = false; // By CommandRecorder's thread.
+ 	std::mutex                  m_submit_mutex;
+ 	std::condition_variable_any m_submit_available;
+ 	std::condition_variable_any m_submit_done;
+ 	std::deque<QueuedSubmit>    m_submits;
++	size_t                      m_submits_ready = 0; // Of m_submits: recorded, may be submitted.
+ 	uint64_t                    m_submitted_tick = 0; // Highest tick handed to Vulkan.
+ 	bool                        m_submit_busy    = false;
+ 	std::jthread                m_submit_thread;
+diff --git a/src/graphics/host_gpu/renderer/renderContext.cpp b/src/graphics/host_gpu/renderer/renderContext.cpp
+index b6830fe4..a349852c 100644
+--- a/src/graphics/host_gpu/renderer/renderContext.cpp
++++ b/src/graphics/host_gpu/renderer/renderContext.cpp
+@@ -24,9 +24,13 @@ RenderContext::RenderContext(GraphicContext& graphics, const std::filesystem::pa
+ 	if (graphics.ray_query_enabled) {
+ 		m_ray_tracing = std::make_unique<RayTracing>(*this);
+ 	}
+-	if (const char* value = std::getenv("KYTY_GPU_SUBMIT_THREAD");
+-	    value != nullptr && *value != '\0' && std::string(value) != "0") {
+-		m_command_scheduler.EnableSubmitThread();
++	const auto enabled = [](const char* name) {
++		const char* value = std::getenv(name);
++		return value != nullptr && *value != '\0' && std::string(value) != "0";
++	};
++	const bool record = enabled("KYTY_GPU_RECORD_THREAD");
++	if (record || enabled("KYTY_GPU_SUBMIT_THREAD")) {
++		m_command_scheduler.EnableSubmitThread(record);
+ 	}
+ }
+ 
+diff --git a/src/graphics/host_gpu/renderer/renderPssr.cpp b/src/graphics/host_gpu/renderer/renderPssr.cpp
+index 816adca7..a3923a03 100644
+--- a/src/graphics/host_gpu/renderer/renderPssr.cpp
++++ b/src/graphics/host_gpu/renderer/renderPssr.cpp
+@@ -3,6 +3,7 @@
+ #include "gpu_blit_shaders/gpu_pssr_linear_spv.h"
+ #include "graphics/guest_gpu/pssr.h"
+ #include "graphics/host_gpu/graphicContext.h"
++#include "graphics/host_gpu/renderer/commandRecorder.h"
+ #include "graphics/host_gpu/renderer/image/image.h"
+ #include "graphics/host_gpu/renderer/pipeline/shaderResourceBarrier.h"
+ #include "graphics/host_gpu/renderer/render.h"
+@@ -81,6 +82,7 @@ bool RenderExecutor::Upscale(vk::CommandBuffer command, const Pssr::Request& req
+ 		return false;
+ 	}
+ 	MemoryBarrier(command);
++	CommandRecorder::SyncFor(command); // The upscaler records with its own Vulkan calls.
+ 	if (!context->feature->Evaluate(command, request, inputs, reset)) {
+ 		release(context->feature);
+ 		return false;

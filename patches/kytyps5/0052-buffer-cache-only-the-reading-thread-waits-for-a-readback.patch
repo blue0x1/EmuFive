@@ -1,0 +1,335 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Subject: [PATCH] buffer cache: only the reading thread waits for a readback (KYTY_ASYNC_READBACK)
+
+When the game read memory the GPU had written, the whole GPU thread waited for
+the copy. With KYTY_ASYNC_READBACK=1 only the game's thread that reads waits.
+The pages stay GPU-written meanwhile, and a copy that got old is made again.
+
+KYTY_ASYNC_READBACK_OFF_FILE names a file that turns it off while it is there,
+KYTY_READBACK_LOG=1 logs the readbacks every 10 seconds.
+
+With patch 0051, standing still in Invincible VS fights on a PS4 Pro: 13.3 to
+17.3 FPS and 12.3 to 16.1 FPS.
+
+diff --git a/src/graphics/host_gpu/renderer/cache/bufferCache.cpp b/src/graphics/host_gpu/renderer/cache/bufferCache.cpp
+index bc02785a..c867e76b 100644
+--- a/src/graphics/host_gpu/renderer/cache/bufferCache.cpp
++++ b/src/graphics/host_gpu/renderer/cache/bufferCache.cpp
+@@ -25,6 +25,8 @@
+ #include <cstdlib>
+ #include <string>
+ #include <cstring>
++#include <functional>
++#include <map>
+ #include <memory>
+ #include <utility>
+ #include <vector>
+@@ -192,6 +194,17 @@ void BufferCache::DeleteBuffer(BufferId id) {
+ 	}
+ }
+ 
++// KYTY_ASYNC_READBACK: only the reading guest thread waits for the GPU. For comparing in one scene,
++// it is off while the file KYTY_ASYNC_READBACK_OFF_FILE names is there.
++static bool AsyncReadbackEnabled() {
++	static const bool enabled = [] {
++		const char* value = std::getenv("KYTY_ASYNC_READBACK");
++		return value != nullptr && *value != '\0' && std::string(value) != "0";
++	}();
++	static const char* off_file = std::getenv("KYTY_ASYNC_READBACK_OFF_FILE");
++	return enabled && (off_file == nullptr || access(off_file, F_OK) != 0);
++}
++
+ template <bool async>
+ bool BufferCache::DownloadBufferMemory(Buffer& buffer, uint64_t vaddr, uint64_t size) {
+ 	std::vector<vk::BufferCopy> copies;
+@@ -206,7 +219,7 @@ bool BufferCache::DownloadBufferMemory(Buffer& buffer, uint64_t vaddr, uint64_t
+ 			    // Start each packed range on its own 64-byte cache line.
+ 			    total_size += Common::AlignUp(end - start, 64);
+ 		    });
+-		    m_gpu_modified_ranges.Subtract(address, bytes);
++		    SubtractGpuModified(address, bytes);
+ 		    ForgetColorMetadataChecks(address, bytes);
+ 	    });
+ 	if (copies.empty()) {
+@@ -340,25 +353,201 @@ void BufferCache::ReadMemory(uint64_t vaddr, uint64_t size, bool is_write) {
+ 		     "addr=0x%016" PRIx64 " size=0x%016" PRIx64 "\n",
+ 		     vaddr, size);
+ 	}
+-	m_scheduler.Context().GetGpu().SendCommandSync([this, vaddr, size, is_write] {
+-		if (is_write && !IsRegionRegistered(vaddr, size)) {
+-			return;
++	auto& gpu = m_scheduler.Context().GetGpu();
++	if (!GuestGpu::IsGpuThread() && AsyncReadbackEnabled()) {
++		uint64_t tick = 0;
++		gpu.SendCommandSync([&] {
++			NoteReadback(vaddr, size, is_write);
++			tick = BeginReadback(vaddr, size, is_write);
++		});
++		if (tick != 0) {
++			m_scheduler.WaitPriorityOperations(tick);
++			gpu.SendCommandSync([&] { FinishReadback(vaddr, size, is_write); });
+ 		}
+-		auto& buffer = m_slot_buffers[FindBuffer(vaddr, size)];
+-		if (IsRegionGpuModified(vaddr, size)) {
+-			const auto start =
+-			    std::max(Common::AlignDown(vaddr, DownloadWindowSize), buffer.CpuAddress());
+-			const auto end = std::min(std::max(start + DownloadWindowSize, vaddr + size),
+-			                          buffer.CpuAddress() + buffer.Size());
+-			if (DownloadBufferMemory<false>(buffer, start, end - start)) {
+-				m_memory_tracker.UnmarkRegionAsGpuModified(start, end - start);
+-			}
++		return;
++	}
++	gpu.SendCommandSync([this, vaddr, size, is_write] {
++		NoteReadback(vaddr, size, is_write);
++		ReadMemoryOnGpuThread(vaddr, size, is_write);
++	});
++}
++
++void BufferCache::ReadMemoryOnGpuThread(uint64_t vaddr, uint64_t size, bool is_write) {
++	if (is_write && !IsRegionRegistered(vaddr, size)) {
++		return;
++	}
++	auto& buffer = m_slot_buffers[FindBuffer(vaddr, size)];
++	if (IsRegionGpuModified(vaddr, size)) {
++		const auto start =
++		    std::max(Common::AlignDown(vaddr, DownloadWindowSize), buffer.CpuAddress());
++		const auto end = std::min(std::max(start + DownloadWindowSize, vaddr + size),
++		                          buffer.CpuAddress() + buffer.Size());
++		if (DownloadBufferMemory<false>(buffer, start, end - start)) {
++			m_memory_tracker.UnmarkRegionAsGpuModified(start, end - start);
++		}
++	}
++	if (is_write) {
++		m_memory_tracker.MarkRegionAsCpuModified(vaddr, size);
++		QueueBdaSync(vaddr, size);
++	}
++}
++
++void BufferCache::AddGpuModified(uint64_t vaddr, uint64_t size) {
++	m_gpu_modified_ranges.Add(vaddr, size);
++	for (auto& readback: m_readbacks) {
++		readback->stale |= vaddr < readback->end && readback->begin < vaddr + size;
++	}
++}
++
++void BufferCache::SubtractGpuModified(uint64_t vaddr, uint64_t size) {
++	m_gpu_modified_ranges.Subtract(vaddr, size);
++	for (auto& readback: m_readbacks) {
++		readback->stale |= vaddr < readback->end && readback->begin < vaddr + size;
++	}
++}
++
++uint64_t BufferCache::BeginReadback(uint64_t vaddr, uint64_t size, bool is_write) {
++	if (is_write && !IsRegionRegistered(vaddr, size)) {
++		return 0;
++	}
++	auto&      buffer = m_slot_buffers[FindBuffer(vaddr, size)];
++	const auto start  = std::max(Common::AlignDown(vaddr, DownloadWindowSize), buffer.CpuAddress());
++	const auto end    = std::min(std::max(start + DownloadWindowSize, vaddr + size),
++	                             buffer.CpuAddress() + buffer.Size());
++	for (const auto& readback: m_readbacks) {
++		if (!readback->stale && readback->begin <= vaddr && vaddr + size <= readback->end) {
++			m_readback_counts[1]++;
++			return readback->tick; // Another thread's covers it.
+ 		}
+-		if (is_write) {
+-			m_memory_tracker.MarkRegionAsCpuModified(vaddr, size);
+-			QueueBdaSync(vaddr, size);
++	}
++	auto                        readback = std::make_shared<Readback>();
++	std::vector<vk::BufferCopy> copies;
++	uint64_t                    total_size = 0;
++	if (IsRegionGpuModified(vaddr, size)) {
++		m_memory_tracker.ForEachDownloadRange<false>(
++		    start, end - start, [&](uint64_t address, uint64_t bytes) noexcept {
++			    m_gpu_modified_ranges.ForEachInRange(
++			        address, bytes, [&](uint64_t first, uint64_t last) {
++				        copies.emplace_back(first - buffer.CpuAddress(), total_size, last - first);
++				        readback->ranges.emplace_back(first, last - first);
++				        total_size += Common::AlignUp(last - first, 64);
++			        });
++		    });
++	}
++	if (copies.empty()) {
++		ReadMemoryOnGpuThread(vaddr, size, is_write); // Nothing to wait for.
++		return 0;
++	}
++	Common::DebugCounters::Add(Common::DebugCounters::Counter::BufferDownloadBytes, total_size);
++	auto download = m_download_buffer.MapDownload(total_size, 64);
++	for (auto& copy: copies) {
++		copy.dstOffset += download.offset;
++	}
++	auto& command = m_scheduler.Current(); // After MapDownload, which may submit.
++	command.EndRendering();
++	const auto              native = command.Handle();
++	vk::BufferMemoryBarrier barrier {};
++	barrier.srcAccessMask       = vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite;
++	barrier.dstAccessMask       = vk::AccessFlagBits::eTransferRead;
++	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++	barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++	barrier.buffer              = buffer.Handle();
++	barrier.offset              = 0;
++	barrier.size                = buffer.Size();
++	native.pipelineBarrier(vk::PipelineStageFlagBits::eAllCommands,
++	                       vk::PipelineStageFlagBits::eTransfer, {}, 0, nullptr, 1, &barrier, 0,
++	                       nullptr);
++	Common::PerfTrace::Add(Common::PerfTrace::BufferDownload, 0);
++	native.copyBuffer(buffer.Handle(), download.buffer->Handle(),
++	                  static_cast<uint32_t>(copies.size()), copies.data());
++	barrier.srcAccessMask = vk::AccessFlagBits::eTransferWrite;
++	barrier.dstAccessMask = vk::AccessFlagBits::eHostRead;
++	barrier.buffer        = download.buffer->Handle();
++	barrier.offset        = download.offset;
++	barrier.size          = total_size;
++	native.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
++	                       vk::PipelineStageFlagBits::eAllCommands |
++	                           vk::PipelineStageFlagBits::eHost,
++	                       {}, 0, nullptr, 1, &barrier, 0, nullptr);
++
++	readback->begin = start;
++	readback->end   = end;
++	readback->tick  = m_scheduler.CurrentTick();
++	m_readbacks.push_back(readback);
++	const auto tick = readback->tick;
++	// The download buffer's space may be used again once this ran, so the bytes are kept here.
++	m_scheduler.DeferPriorityOperation(
++	    [readback, total_size, copies = std::move(copies), download = std::move(download)] {
++		    download.buffer->Invalidate(download.offset, total_size);
++		    for (const auto& copy: copies) {
++			    const auto* from = download.mapped + (copy.dstOffset - download.offset);
++			    readback->bytes.insert(readback->bytes.end(), from, from + copy.size);
++		    }
++	    });
++	m_scheduler.Flush();
++	return tick;
++}
++
++void BufferCache::FinishReadback(uint64_t vaddr, uint64_t size, bool is_write) {
++	const auto found = std::ranges::find_if(m_readbacks, [&](const auto& readback) {
++		return !readback->stale && readback->begin <= vaddr && vaddr + size <= readback->end &&
++		       m_scheduler.IsFree(readback->tick);
++	});
++	if (found != m_readbacks.end()) {
++		// Its bytes are kept before the tick's priority operations are over.
++		const auto readback = *found;
++		m_scheduler.WaitPriorityOperations(readback->tick);
++		m_readbacks.erase(found);
++		const auto* bytes = readback->bytes.data();
++		for (const auto& [address, count]: readback->ranges) {
++			Libs::LibKernel::Memory::WriteBacking(address, bytes, count);
++			bytes += count;
+ 		}
++		SubtractGpuModified(readback->begin, readback->end - readback->begin);
++		ForgetColorMetadataChecks(readback->begin, readback->end - readback->begin);
++		m_memory_tracker.UnmarkRegionAsGpuModified(readback->begin, readback->end - readback->begin);
++	}
++	const auto stale = std::erase_if(m_readbacks, [&](const auto& readback) {
++		return readback->stale && m_scheduler.IsFree(readback->tick);
+ 	});
++	m_readback_counts[2] += stale;
++	// Reads it again when it was stale, and marks written pages.
++	if (IsRegionGpuModified(vaddr, size)) {
++		m_readback_counts[3]++;
++	}
++	ReadMemoryOnGpuThread(vaddr, size, is_write);
++}
++
++// KYTY_READBACK_LOG: every 10 s how many readbacks there were and of what.
++void BufferCache::NoteReadback(uint64_t vaddr, uint64_t size, bool is_write) {
++	m_readback_counts[0]++;
++	static const bool log = std::getenv("KYTY_READBACK_LOG") != nullptr;
++	if (!log) {
++		return;
++	}
++	static std::map<std::pair<uint64_t, bool>, uint32_t> pages;
++	static auto                                          next = std::chrono::steady_clock::now();
++	pages[{Common::AlignDown(vaddr, DownloadWindowSize), is_write}]++;
++	const auto now = std::chrono::steady_clock::now();
++	if (now < next) {
++		return;
++	}
++	next = now + std::chrono::seconds(10);
++	std::vector<std::pair<uint32_t, std::pair<uint64_t, bool>>> most;
++	for (const auto& [page, count]: pages) {
++		most.emplace_back(count, page);
++	}
++	std::ranges::sort(most, std::greater {});
++	std::string text = fmt::format("Readbacks: {} joined {} stale {} again {} waiting {} size {}:",
++	                               m_readback_counts[0], m_readback_counts[1], m_readback_counts[2],
++	                               m_readback_counts[3], m_readbacks.size(), size);
++	for (size_t i = 0; i < std::min<size_t>(most.size(), 8); i++) {
++		text += fmt::format(" {:x}{}x{}", most[i].second.first, most[i].second.second ? "w" : "r",
++		                    most[i].first);
++	}
++	Log::WriteToConsoleAndLog(text + fmt::format(" ({} windows)\n", most.size()));
++	pages.clear();
++	m_readback_counts = {};
+ }
+ 
+ BufferId BufferCache::FindBuffer(uint64_t vaddr, uint64_t size) {
+@@ -450,7 +639,7 @@ void BufferCache::JoinOverlap(BufferId new_id, BufferId overlap_id, bool accumul
+ 				copied = true;
+ 			});
+ 			if (copied) {
+-				m_gpu_modified_ranges.Subtract(old_begin, old_size);
++				SubtractGpuModified(old_begin, old_size);
+ 			}
+ 			m_memory_tracker.UnmarkRegionAsGpuModified(old_begin, old_size);
+ 			m_memory_tracker.MarkRegionAsCpuModified(old_begin, old_size);
+@@ -643,7 +832,7 @@ std::pair<Buffer*, uint64_t> BufferCache::ObtainBuffer(uint64_t vaddr, uint64_t
+ 		if (buffer.IsDirect()) {
+ 			NoteDirectWrite(vaddr, size);
+ 		} else {
+-			m_gpu_modified_ranges.Add(vaddr, size);
++			AddGpuModified(vaddr, size);
+ 		}
+ 		ForgetColorMetadataChecks(vaddr, size);
+ 	}
+diff --git a/src/graphics/host_gpu/renderer/cache/bufferCache.h b/src/graphics/host_gpu/renderer/cache/bufferCache.h
+index 2076ae99..82c11fa9 100644
+--- a/src/graphics/host_gpu/renderer/cache/bufferCache.h
++++ b/src/graphics/host_gpu/renderer/cache/bufferCache.h
+@@ -13,6 +13,7 @@
+ #include "graphics/host_gpu/renderer/cache/streamBuffer.h"
+ 
+ #include <array>
++#include <memory>
+ #include <map>
+ #include <mutex>
+ #include <set>
+@@ -154,6 +155,25 @@ private:
+ 	// Synchronous downloads publish before returning; asynchronous callers wait before reuse.
+ 	template <bool async>
+ 	[[nodiscard]] bool DownloadBufferMemory(Buffer& buffer, uint64_t vaddr, uint64_t size);
++	// EmuFive: a guest thread's read of GPU-written pages in two steps, so that only that thread
++	// waits for the GPU and the GPU thread keeps recording. BeginReadback records the copy and
++	// submits it (returns its tick, or 0 when nothing is left to wait for); FinishReadback puts the
++	// bytes in guest memory and opens the pages. The pages stay GPU-dirty in between; a readback
++	// whose range the GPU writes (or anyone reads back) meanwhile is stale and is done again.
++	struct Readback {
++		uint64_t                                            begin = 0;
++		uint64_t                                            end   = 0;
++		uint64_t                                            tick  = 0;
++		bool                                                stale = false;
++		std::vector<std::pair<uint64_t, uint64_t>>          ranges; // Guest address, size.
++		std::vector<uint8_t>                                bytes;  // Of all ranges, one by one.
++	};
++	[[nodiscard]] uint64_t BeginReadback(uint64_t vaddr, uint64_t size, bool is_write);
++	void                   FinishReadback(uint64_t vaddr, uint64_t size, bool is_write);
++	void                   ReadMemoryOnGpuThread(uint64_t vaddr, uint64_t size, bool is_write);
++	void                   AddGpuModified(uint64_t vaddr, uint64_t size);
++	void                   SubtractGpuModified(uint64_t vaddr, uint64_t size);
++	void                   NoteReadback(uint64_t vaddr, uint64_t size, bool is_write);
+ 	void               ForgetColorMetadataChecks(uint64_t vaddr, uint64_t size);
+ 	// EmuFive GPU-shared memory: direct buffers are guest memory itself (no uploads,
+ 	// no write tracking, no readbacks).
+@@ -185,6 +205,8 @@ private:
+ 	BufferMap                                         m_buffers;
+ 	PageTable                                         m_page_table;
+ 	RangeSet                                          m_gpu_modified_ranges;
++	std::vector<std::shared_ptr<Readback>>            m_readbacks; // GPU thread only.
++	std::array<uint64_t, 5>                           m_readback_counts {};
+ 	// One per TileManager::ColorClearSlots key slot.
+ 	std::array<RangeSet, 8>                           m_checked_color_metadata;
+ 	MemoryTracker                                     m_memory_tracker;

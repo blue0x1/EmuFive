@@ -192,6 +192,9 @@ def main():
     os.environ["KYTY_GPU_SHARED_MEMORY"] = "1" if settings["gpu_shared_memory"] else "0"
     # Patches 0040 and 0041: the GPU submit thread and fewer memory traps (Settings > Games, per game).
     os.environ.update(games.speed_environment(game.key, game.title_id, settings))
+    if os.environ.get("KYTY_GPU_SUBMIT_THREAD") == "1":
+        os.environ["KYTY_GPU_RECORD_THREAD"] = "1"   # Patch 0051: the GPU work on three cores.
+        os.environ["KYTY_ASYNC_READBACK"] = "1"      # Patch 0052: only the reading thread waits.
     # The PS4 GPU's colour fast clears, depth HiZ and MSAA FMASK leave 8x8-pixel blocks of
     # stale data when a game reads the target back (white dashes in Blue Prince). Mesa's
     # switches turn those shortcuts off.
