@@ -5,7 +5,8 @@ A cheat is program code that KytyPS5 runs with the game, so a bad cheat file cou
 ps5 user can: run commands, read passwords and keys, change EmuFive, send files away. No check of a
 cheat's bytes can rule that out (code can make other code), so the game itself is shut in. It has:
   - no programs to run (no shell, no sudo), no way to start another process, no rights to gain,
-  - none of the user's files but this game (read only), its own saves and the shader caches,
+  - none of the user's files but this game (read only) and its own saves and trophies; its shader
+    caches are its own too (CACHES), as another game, not locked, would read shared ones,
   - no internet and no local network (sockets only to the screen and the sound),
   - no way to other programs: it does not see them, and the system's message buses are not there,
   - of the devices only the graphics and the controllers: no keyboard, no drive.
@@ -20,6 +21,7 @@ import json
 import os
 import re
 import select
+import shutil
 import signal
 import stat
 import struct
@@ -28,6 +30,7 @@ import time
 
 BWRAP = "/usr/bin/bwrap"
 READY = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "ps5-lock-ready")
+CACHES = os.path.expanduser("~/.cache/ps5-on-ps4/locked")   # TITLE/pipelines and TITLE/cache.
 _TITLE_ID = re.compile(r"\A[A-Z]{4}[0-9]{5}\Z")
 # What stays of the environment: how KytyPS5, the graphics driver and SDL are set up.
 _ENVIRONMENT = re.compile(r"\A(?:KYTY_.*|RADV_.*|MESA_.*|SDL_.*|AMD_.*|VK_.*|DISPLAY|XAUTHORITY|HOME|USER|LOGNAME|"
@@ -43,7 +46,8 @@ _AF_UNIX, _AF_NETLINK = 1, 16       # The screen and the sound; controllers bein
 _NEW_NAMESPACES = 0x7e020080        # clone() flags that make namespaces (new "users" with more rights).
 _THREAD = 0x00010000                # clone() for a thread, not a new process.
 _DENIED = {
-    57: "fork", 58: "vfork", 101: "ptrace", 155: "pivot_root", 161: "chroot", 163: "acct", 165: "mount", 166: "umount2", 167: "swapon",
+    57: "fork", 58: "vfork",
+    101: "ptrace", 155: "pivot_root", 161: "chroot", 163: "acct", 165: "mount", 166: "umount2", 167: "swapon",
     168: "swapoff", 169: "reboot", 172: "iopl", 173: "ioperm", 175: "init_module", 176: "delete_module",
     246: "kexec_load", 248: "add_key", 249: "request_key", 250: "keyctl", 272: "unshare", 298: "perf_event_open",
     304: "open_by_handle_at", 308: "setns", 313: "finit_module", 320: "kexec_file_load", 321: "bpf",
@@ -175,17 +179,27 @@ def remove_links(folders):
                     pass
 
 
-def _shader_folders(work):
-    return [os.path.realpath(os.path.join(work, n)) for n in ("_PipelineCache", "_Shaders")]
-
-
 def _own_folders(game, work):
-    """The folders of the profile that a locked game writes to."""
-    home = os.path.expanduser("~")
-    return [os.path.join(work, folder, game.title_id) for folder in ("_SaveData", "_TempData", "_DownloadData")] \
-        + [os.path.join(work, "_Trophies"), *_shader_folders(work)] \
-        + [os.path.join(home, ".cache", n) for n in ("mesa_shader_cache", "mesa_shader_cache_db",
-                                                      "radv_builtin_shaders")]
+    """{folder: where a locked game sees it} for the folders it writes to."""
+    folders = {path: path for path in (os.path.join(work, folder, game.title_id) for folder in
+                                       ("_SaveData", "_TempData", "_DownloadData", "_Trophies"))}
+    folders[os.path.join(CACHES, game.title_id, "pipelines")] = os.path.join(work, "_PipelineCache")
+    folders[os.path.join(CACHES, game.title_id, "cache")] = os.path.expanduser("~/.cache")
+    return folders
+
+
+def _copy_pipelines(game, work):
+    """The game's compiled shaders from when it ran without the box, or newer ones from USB."""
+    own = os.path.join(CACHES, game.title_id, "pipelines")
+    for ending in (".bin", ".shaders"):
+        source = os.path.join(work, "_PipelineCache", game.title_id + ending)
+        target = os.path.join(own, game.title_id + ending)
+        try:
+            if not os.path.exists(target) or os.path.getmtime(source) > os.path.getmtime(target):
+                shutil.copyfile(source, target + ".new")
+                os.replace(target + ".new", target)
+        except OSError:
+            pass        # None yet: the game makes them.
 
 
 def box(game, work, read=(), write=(), environment=None):
@@ -225,13 +239,13 @@ def box(game, work, read=(), write=(), environment=None):
     args += ["--ro-bind-try", sound, sound]
     # Only this game's part of the profile. _Override (changed game files) can't be written: another
     # game would run it.
-    for folder in _own_folders(game, work):
+    for folder, inside in _own_folders(game, work).items():
         os.makedirs(folder, exist_ok=True)
-        args += ["--bind", folder, folder]
-    for name in ("_PipelineCache", "_Shaders"):     # Links to the first profile's in the others.
-        link = os.path.join(work, name)
-        if os.path.islink(link):
-            args += ["--symlink", os.readlink(link), link]
+        args += ["--bind", folder, inside]
+    _copy_pipelines(game, work)
+    args += ["--setenv", "MESA_SHADER_CACHE_MAX_SIZE", "256M"]
+    # SDL then looks for controllers in /dev itself: udev's messages are not trusted in here.
+    args += ["--ro-bind", "/dev/null", "/run/host/container-manager"]
     override = os.path.join(work, "_Override", game.title_id)
     args += ["--ro-bind-try", override, override]
     for path in (game.path, *read):
@@ -341,4 +355,6 @@ def start(command, game, work, read=(), write=()):
     why = possible(game)
     if why:
         raise OSError(why)
-    return LockedGame(command, box(game, work, read, write), [*_own_folders(game, work), *write])
+    folders = [*_own_folders(game, work), *write]
+    remove_links(folders)       # Also here: the PS4 may have lost power in the last game.
+    return LockedGame(command, box(game, work, read, write), folders)

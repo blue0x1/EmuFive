@@ -280,7 +280,7 @@ def _read_usb(folder, name):
     with open(file, "rb") as f:
         info = os.fstat(f.fileno())
         if not stat.S_ISREG(info.st_mode):
-            raise ValueError("not a file")
+            raise ValueError("The cheat file is not valid.")
         data = f.read(OWN_LIMIT + 1)
     if len(data) > OWN_LIMIT:
         raise ValueError("The cheat file is too large.")
@@ -319,7 +319,7 @@ def usb_files(title_id, version):
             try:
                 plan = parse(_read_usb(folder, name), name.lower().rsplit(".", 1)[-1])
             except (OSError, ValueError) as error:
-                bad.append((_text(name, 60), str(error) if isinstance(error, ValueError) else "It could not be read."))
+                bad.append((_text(name, 60), str(error) if isinstance(error, ValueError) else "The cheat file is not valid."))
                 continue
             if plan["id"] != title_id.upper():
                 continue

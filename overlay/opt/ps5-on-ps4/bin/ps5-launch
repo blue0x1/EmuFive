@@ -176,10 +176,11 @@ def start_locked(args, settings, games, game, work):
         return None         # The game may use the local network, and has no cheats now.
     # Not the USB drive: other people's files stay out.
     before = os.environ["KYTY_MOUNTS"]
-    os.environ["KYTY_MOUNTS"] = "/data=" + system.DATA_DIR
+    data = os.path.join(system.DATA_DIR, game.title_id or "")      # Its own part of /data.
+    os.environ["KYTY_MOUNTS"] = "/data=" + data
     try:
         child = locked.start(args, game, work, read=[CHEATS] if with_cheats else [],
-                             write=[system.DATA_DIR, system.FAILED_SHADERS, system.LAST_SHADERS])
+                             write=[data, system.FAILED_SHADERS, system.LAST_SHADERS])
         print("ps5-launch: the game is locked in (cheats can be used)", flush=True)
         return child
     except OSError as error:
