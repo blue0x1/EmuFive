@@ -37,7 +37,7 @@ import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from . import store, system
+from . import store, system, unreal
 
 REPO = "https://raw.githubusercontent.com/TeeKay87/HEN-Cheats-Collection/master/cheats/"
 SOURCE = "HEN Cheats Collection (TeeKay87)"
@@ -53,6 +53,7 @@ INDEX_LIMIT = 4 * 1024 * 1024
 FILE_LIMIT = 8 * 1024 * 1024
 # The most a file may have; real ones have far less.
 OWN_LIMIT, MAX_FILES, MAX_CHEATS, MAX_WRITES, MAX_BYTES = 2 * 1024 * 1024, 300, 300, 4000, 64 * 1024
+SURE_BYTES = 12         # Fewer original bytes than this fit in many places of a game.
 MAX_SPAN = 4 * 1024 ** 3        # How far apart a file's writes may be.
 # MC4 is base64 of AES-256-CBC with a fixed key and IV (as in KytyPS5's launcher, cheatFile.cpp).
 MC4_KEY = b"304c6528f659c766110239a51cl5dd9c"
@@ -446,7 +447,10 @@ def launch_plan(title_id, version, path):
         return str(error)
     mods = [dict(plan["mods"][i], enabled=True) for i in chosen_mods]
     reserve = _reserve(plan, {m["name"] for m in mods})
-    out = dict(plan, mods=mods + ([reserve] if reserve else []))
+    # The other cheats' original bytes: KytyPS5 compares them to find the right place in the game.
+    evidence = [{"offset": w["offset"], "off": w["off"]} for i, m in enumerate(plan["mods"]) if i not in chosen_mods
+                for w in m.get("memory", []) if any(bytes.fromhex(str(w["off"])))]
+    out = dict(plan, mods=mods + ([reserve] if reserve else []), evidence=evidence)
     _write(path, json.dumps(out) + "\n")
     return [m["name"] for m in mods]
 
@@ -537,8 +541,9 @@ def _fits(mem, writes, anchor_offset, anchor_address):
 
 
 def _locate(pid, mem, plan, writes):
-    """The address of the first write with original bytes, found as KytyPS5 does at the start
-    (kept in LIVE_FILE for this game run)."""
+    """The address of the first write with original bytes (kept in LIVE_FILE for this game run).
+    As in KytyPS5: the module starts at a memory page, eboot.bin's own addresses come first, and
+    when several places fit it is not known which is right (None)."""
     file_key = f"{plan.get('id')}_{plan.get('version')}_{len(writes)}"
     known = store.read_json(LIVE_FILE)
     anchor = next(w for w in writes if any(w[2]))
@@ -546,6 +551,13 @@ def _locate(pid, mem, plan, writes):
         address = int(known.get("address", 0))
         if _fits(mem, writes, anchor[1], address):
             return address
+    def keep(address):
+        _write(LIVE_FILE, json.dumps({"pid": pid, "file": file_key, "address": address}) + "\n")
+        return address
+
+    if _fits(mem, writes, anchor[1], unreal.BASE + anchor[1]):
+        return keep(unreal.BASE + anchor[1])
+    found, sure = set(), sum(len(w[2]) for w in writes if any(w[2])) >= SURE_BYTES
     chunk, overlap = 32 * 1024 * 1024, len(anchor[2])
     for start, end in _regions(pid):
         for base in range(start, end, chunk):
@@ -555,11 +567,10 @@ def _locate(pid, mem, plan, writes):
             for pattern in {anchor[2], anchor[3]}:
                 at = data.find(pattern)
                 while at >= 0:
-                    if _fits(mem, writes, anchor[1], base + at):
-                        _write(LIVE_FILE, json.dumps({"pid": pid, "file": file_key, "address": base + at}) + "\n")
-                        return base + at
+                    if (base + at - anchor[1]) % 0x4000 == 0 and _fits(mem, writes, anchor[1], base + at):
+                        found.add(base + at)
                     at = data.find(pattern, at + 1)
-    return None
+    return keep(found.pop()) if sure and len(found) == 1 else None
 
 
 def apply_live(pid, file, names):

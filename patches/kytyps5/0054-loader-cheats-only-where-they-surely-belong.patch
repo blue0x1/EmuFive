@@ -1,0 +1,243 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Subject: [PATCH] loader: cheats only where they surely belong
+
+A cheat file has few bytes to compare, often only the start of a function
+(55 48 89 E5 41 57), and the first place where they fit was used. In Choo-Choo
+Charles that was another function, and the game crashed at the start. In Silksong
+three of seven cheats went to a wrong place when turned on alone.
+
+Now the module must start at a memory page, code caves must be empty, the file's
+other cheats ("evidence" in the plan) must fit there too, and eboot.bin's own
+addresses come first. When it is not sure, the cheat is not used and the game
+starts without it.
+
+diff --git a/src/loader/gamePatch.cpp b/src/loader/gamePatch.cpp
+index 6404fdc6..84b0f71b 100644
+--- a/src/loader/gamePatch.cpp
++++ b/src/loader/gamePatch.cpp
+@@ -5,6 +5,7 @@
+ #include "common/virtualMemory.h"
+ #include "kernel/memory.h"
+ #include "loader/elf.h"
++#include "loader/gamePatchMatch.h"
+ #include "loader/runtimeLinker.h"
+ #include "loader/systemContent.h"
+ 
+@@ -36,6 +37,7 @@ struct Plan {
+ 	std::string              version;
+ 	std::string              process;
+ 	std::vector<Write>       writes;
++	std::vector<MatchWrite>  evidence; // The file's other cheats: never written, only compared.
+ 	std::vector<std::string> mod_names;
+ 	std::vector<uint64_t>    cave_pages;
+ };
+@@ -94,6 +96,14 @@ bool LoadPlan(const std::filesystem::path& path, Plan* plan, std::string* error)
+ 			plan->writes.push_back(std::move(write));
+ 		}
+ 	}
++	for (const auto& entry: root.value("evidence", Json::array())) {
++		MatchWrite write;
++		write.address = std::stoull(entry["offset"].get<std::string>(), nullptr, 16);
++		if (!ParseBytes(entry["off"].get<std::string>(), &write.off)) {
++			return Fail(error, "invalid evidence bytes");
++		}
++		plan->evidence.push_back(std::move(write));
++	}
+ 	return true;
+ }
+ 
+@@ -130,53 +140,34 @@ bool IsZero(const std::vector<uint8_t>& bytes) {
+ 	return std::all_of(bytes.begin(), bytes.end(), [](uint8_t byte) { return byte == 0; });
+ }
+ 
+-bool TranslateAndValidate(Plan* plan, const Program& program, uint64_t source_base) {
+-	for (auto& write: plan->writes) {
+-		Translate(program, source_base, write.source_address, &write.target_address);
+-		if (!IsZero(write.off) &&
+-		    (!IsInsideProgram(program, write.target_address, write.off.size()) ||
+-		     std::memcmp(reinterpret_cast<const void*>(write.target_address), write.off.data(),
+-		                 write.off.size()) != 0)) {
+-			return false;
+-		}
+-	}
+-	return true;
+-}
+-
+ bool Matches(Plan* plan, const Program& program, uint64_t* source_base) {
+-	const auto anchor = std::find_if(plan->writes.begin(), plan->writes.end(),
+-	                                 [](const Write& write) { return !IsZero(write.off); });
+-	if (anchor == plan->writes.end() || program.mapped_size < anchor->off.size()) {
+-		return false;
+-	}
+-
++	std::vector<std::pair<uint64_t, uint64_t>> segments;
+ 	const auto* ehdr = program.elf->GetEhdr();
+ 	const auto* phdr = program.elf->GetPhdr();
+ 	for (Elf64_Half index = 0; index < ehdr->e_phnum; index++) {
+-		const auto& segment = phdr[index];
+-		if ((segment.p_type != PT_LOAD && segment.p_type != PT_OS_RELRO) ||
+-		    segment.p_filesz < anchor->off.size()) {
+-			continue;
++		if (phdr[index].p_type == PT_LOAD || phdr[index].p_type == PT_OS_RELRO) {
++			segments.emplace_back(phdr[index].p_vaddr, phdr[index].p_filesz);
+ 		}
++	}
++	std::vector<MatchWrite> writes;
++	for (const auto& write: plan->writes) {
++		writes.push_back({write.source_address, write.off});
++	}
+ 
+-		const auto* begin = reinterpret_cast<const uint8_t*>(program.base_vaddr + segment.p_vaddr);
+-		const auto* end   = begin + segment.p_filesz;
+-		for (auto* current = begin; current < end;) {
+-			const auto* found = std::search(current, end, anchor->off.begin(), anchor->off.end());
+-			if (found == end) {
+-				break;
+-			}
+-			const auto rva = static_cast<uint64_t>(found - begin) + segment.p_vaddr;
+-			if (anchor->source_address >= rva) {
+-				*source_base = anchor->source_address - rva;
+-				if (TranslateAndValidate(plan, program, *source_base)) {
+-					return true;
+-				}
+-			}
+-			current = found + 1;
++	const auto match = FindSourceBase(reinterpret_cast<const uint8_t*>(program.base_vaddr),
++	                                  program.mapped_size, segments, writes, plan->evidence);
++	if (!match.found) {
++		if (match.places != 0) {
++			::printf("Game cheat: not sure where it belongs in %s (%zu places), not used there\n",
++			         program.file_name.filename().string().c_str(), match.places);
+ 		}
++		return false;
+ 	}
+-	return false;
++	*source_base = match.source_base;
++	for (auto& write: plan->writes) {
++		Translate(program, *source_base, write.source_address, &write.target_address);
++	}
++	return true;
+ }
+ 
+ void ReleaseCaves(std::vector<uint64_t>* cave_pages) {
+diff --git a/src/loader/gamePatchMatch.h b/src/loader/gamePatchMatch.h
+new file mode 100644
+index 00000000..e5f4d9d5
+--- /dev/null
++++ b/src/loader/gamePatchMatch.h
+@@ -0,0 +1,115 @@
++#pragma once
++
++// Finds where the writes of a cheat file belong in a loaded module.
++//
++// A cheat file has addresses as the console showed them: the module's base there ("source base")
++// plus the place in the module. Few bytes to compare ("off") are common in any program, so the
++// first place where they fit is often the wrong one. A place is only used when
++//  - the source base is the start of a memory page, as every module's is,
++//  - code caves (writes over zeros) are zeros in this module too,
++//  - the file's cheats that are not turned on ("evidence") mostly fit there as well, and
++//  - no other place fits equally well (an eboot.bin's own addresses, source base 0, come first).
++
++#include <algorithm>
++#include <cstdint>
++#include <cstring>
++#include <utility>
++#include <vector>
++
++namespace Loader::GamePatch {
++
++struct MatchWrite {
++	uint64_t             address = 0;
++	std::vector<uint8_t> off;
++};
++
++struct MatchResult {
++	bool     found       = false;
++	uint64_t source_base = 0;
++	size_t   places      = 0; // How many places fit.
++};
++
++constexpr uint64_t kModuleAlignment = 0x4000;
++constexpr size_t   kSureBytes       = 12; // Fewer bytes than this are not enough without evidence.
++
++inline bool IsZeroBytes(const uint8_t* bytes, size_t size) {
++	return std::all_of(bytes, bytes + size, [](uint8_t byte) { return byte == 0; });
++}
++
++// `image`: the whole module in memory. `segments`: {place, size} of what comes from its file.
++inline MatchResult FindSourceBase(const uint8_t* image, uint64_t image_size,
++                                  const std::vector<std::pair<uint64_t, uint64_t>>& segments,
++                                  const std::vector<MatchWrite>& writes,
++                                  const std::vector<MatchWrite>& evidence) {
++	const MatchWrite* anchor     = nullptr;
++	size_t            total_size = 0;
++	for (const auto& write: writes) {
++		if (IsZeroBytes(write.off.data(), write.off.size())) {
++			continue;
++		}
++		total_size += write.off.size();
++		if (anchor == nullptr || write.off.size() > anchor->off.size()) {
++			anchor = &write;
++		}
++	}
++	if (anchor == nullptr) {
++		return {};
++	}
++
++	const auto inside = [&](const MatchWrite& write, uint64_t base) {
++		const auto place = write.address - base;
++		return write.address >= base && place < image_size && write.off.size() <= image_size - place;
++	};
++	const auto same = [&](const MatchWrite& write, uint64_t base) {
++		return inside(write, base) &&
++		       std::memcmp(image + (write.address - base), write.off.data(), write.off.size()) == 0;
++	};
++
++	MatchResult result;
++	size_t      best      = 0;
++	size_t      best_ties = 0;
++	for (const auto& [start, size]: segments) {
++		if (start >= image_size) {
++			continue;
++		}
++		const auto* end     = image + std::min(image_size, start + size);
++		const auto* current = image + start;
++		while ((current = std::search(current, end, anchor->off.begin(), anchor->off.end())) != end) {
++			const auto place = static_cast<uint64_t>(current - image);
++			current++;
++			if (anchor->address < place || (anchor->address - place) % kModuleAlignment != 0) {
++				continue;
++			}
++			const auto base = anchor->address - place;
++			// A write over zeros may be outside the module (its memory is set aside then).
++			const bool fits = std::all_of(writes.begin(), writes.end(), [&](const auto& write) {
++				return same(write, base) || (!inside(write, base) &&
++				                             IsZeroBytes(write.off.data(), write.off.size()));
++			});
++			if (!fits) {
++				continue;
++			}
++			const auto score = static_cast<size_t>(std::count_if(
++			    evidence.begin(), evidence.end(), [&](const auto& write) { return same(write, base); }));
++			result.places++;
++			if (!evidence.empty() ? score * 2 < evidence.size()
++			                      : (total_size < kSureBytes && base != 0)) {
++				continue;
++			}
++			if (best_ties == 0 || score > best) {
++				best               = score;
++				best_ties          = 1;
++				result.source_base = base;
++			} else if (score == best && base == 0) {
++				best_ties          = 1;
++				result.source_base = 0;
++			} else if (score == best && result.source_base != 0) {
++				best_ties++;
++			}
++		}
++	}
++	result.found = best_ties == 1;
++	return result;
++}
++
++} // namespace Loader::GamePatch
