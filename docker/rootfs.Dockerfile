@@ -14,6 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # (X11, Vulkan, audio, input). The home screen: Python and pygame; smbnetfs
 # opens a PC's shared folder (the PS4 kernel has no SMB client, but has FUSE).
 # Internet, the web browser (ps5-browser): WebKitGTK, with GStreamer for video.
+# bubblewrap (the box games with cheats run in, lib/ps5/locked.py) comes with gir1.2-webkit2-4.1.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         systemd systemd-sysv dbus dbus-user-session udev kmod sudo locales less nano xz-utils \
         systemd-timesyncd network-manager wpasupplicant iproute2 iputils-ping openssh-server ca-certificates curl \
@@ -29,7 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-pygame python3-segno fonts-inter \
         smbnetfs fuse3 \
         python3-gi python3-gi-cairo gir1.2-webkit2-4.1 gstreamer1.0-plugins-good gstreamer1.0-libav \
-        ffmpeg bubblewrap \
+        ffmpeg \
         adwaita-icon-theme \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 

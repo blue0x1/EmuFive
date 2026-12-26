@@ -187,14 +187,11 @@ Vous avez testé un jeu ? Ouvrez une [issue](https://github.com/blue0x1/EmuFive/
 <a id="changelog"></a>
 ## Journal des modifications
 
-### 1.0.18 (2026-12-25)
+### 1.0.19 (2026-12-26)
 
-- **Les jeux 3D tournent plus vite.** L'émulateur répartit son travail sur plus de cœurs du processeur de la PS4. Sur une PS4 Pro : DREDGE 30–43 IPS, Teardown environ 18, Invincible VS 16–20 à l'arrêt en combat et 10–13 en action.
-- **Netteté de l'image** pour les jeux Unreal (60 %, 80 % ou 100 %, dans les réglages du jeu) : plus bas, c'est plus rapide et demande moins de mémoire. Testé avec Invincible VS.
-- L'écran d'accueil démarre plus vite, et les jeux et les fonds changent plus vite.
-- Les triches s'activent et se désactivent pendant le jeu (bouton PS > Triches).
-- La mémoire est libérée après la fermeture d'un jeu.
-- Nouveau, dites-nous ce que ça donne : les jeux en images `.exfat` (clé USB et disque de la PS4), et **Ignorer les dessins mesh** dans les réglages du jeu, pour les jeux qui se bloquent sur les mesh shaders de la PS5.
+- **Vos propres fichiers de triche.** Créez un dossier `PS5-cheats` sur la clé USB, mettez-y des fichiers `.json`, `.shn` ou `.mc4`, puis ouvrez Triches, le jeu, **Ajouter un fichier de triche depuis l'USB**. Le gestionnaire de triches est dans Paramètres > Jeux.
+- **Des triches plus sûres.** Les jeux avec des triches tournent isolés : une triche ne peut pas lancer de commandes, utiliser Internet ni lire vos fichiers. Le jeu en ligne est coupé tant que les triches du jeu sont activées. Une mauvaise triche peut encore faire planter son jeu ou abîmer ses sauvegardes : n'ajoutez que des fichiers de personnes de confiance.
+- **Netteté de l'image pour tous les jeux** (dans les réglages du jeu) : 60 %, 80 % ou 100 % de l'image 3D dans les jeux Unreal, 1080p ou 4K dans les autres. Plus bas, c'est plus rapide et demande moins de mémoire. Dites-nous ce que ça donne dans vos jeux.
 
 Pour mettre à jour depuis la 1.0.3 ou avant, lancez la mise à jour une fois à la main, car l'ancienne mise à jour du logiciel n'y arrive pas : activez SSH dans les Paramètres, connectez-vous avec `ssh ps5@<adresse de la PS4>` (mot de passe `ps5` si vous ne l'avez pas changé) et lancez
 
@@ -202,7 +199,7 @@ Pour mettre à jour depuis la 1.0.3 ou avant, lancez la mise à jour une fois à
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Elle installe toutes les mises à jour manquantes (depuis la 1.0.0 ou la 1.0.1, cela inclut les paquets du navigateur de la 1.0.2, environ 110 Mo), puis redémarrez depuis l'écran d'accueil. À partir de la 1.0.4, la mise à jour du logiciel dans les Paramètres fonctionne. Les nouvelles installations utilisent le `ps5-ps4-rootfs.tar.xz` de la version 1.0.18.
+Elle installe toutes les mises à jour manquantes (depuis la 1.0.0 ou la 1.0.1, cela inclut les paquets du navigateur de la 1.0.2, environ 110 Mo), puis redémarrez depuis l'écran d'accueil. À partir de la 1.0.4, la mise à jour du logiciel dans les Paramètres fonctionne. Les nouvelles installations utilisent le `ps5-ps4-rootfs.tar.xz` de la version 1.0.19.
 
 ## Organisation du projet
 

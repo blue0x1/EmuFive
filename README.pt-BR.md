@@ -187,14 +187,11 @@ Testou um jogo? Abra uma [issue](https://github.com/blue0x1/EmuFive/issues) com 
 <a id="changelog"></a>
 ## Registro de alterações
 
-### 1.0.18 (2026-12-25)
+### 1.0.19 (2026-12-26)
 
-- **Jogos 3D rodam mais rápido.** O emulador divide o trabalho entre mais núcleos da CPU do PS4. Em um PS4 Pro: DREDGE 30–43 FPS, Teardown cerca de 18, Invincible VS 16–20 parado em uma luta e 10–13 em ação.
-- **Nitidez da imagem** para jogos Unreal (60%, 80% ou 100%, nas configurações do jogo): menor roda mais rápido e usa menos memória. Testado com Invincible VS.
-- A tela inicial abre mais rápido, e jogos e fundos trocam mais rápido.
-- As trapaças podem ser ligadas e desligadas durante o jogo (botão PS > Trapaças).
-- A memória é liberada depois que um jogo fecha.
-- Novo, conte para nós como ficou: jogos como imagens `.exfat` (unidade USB e disco do PS4) e **Pular desenhos mesh** nas configurações do jogo, para jogos que travam nos mesh shaders do PS5.
+- **Seus próprios arquivos de trapaças.** Crie uma pasta `PS5-cheats` na unidade USB, coloque nela arquivos `.json`, `.shn` ou `.mc4` e abra Trapaças, o jogo, **Adicionar um arquivo de trapaças do USB**. O gerenciador de trapaças fica em Configurações > Jogos.
+- **Trapaças mais seguras.** Jogos com trapaças rodam isolados: uma trapaça não pode executar comandos, usar a internet nem ler seus arquivos. O jogo online fica desligado enquanto as trapaças do jogo estão ligadas. Uma trapaça ruim ainda pode travar o jogo dela ou estragar os saves dele, então adicione só arquivos de pessoas em quem você confia.
+- **Nitidez da imagem para todos os jogos** (nas configurações do jogo): 60%, 80% ou 100% da imagem 3D nos jogos Unreal, 1080p ou 4K nos outros. Menor roda mais rápido e usa menos memória. Conte para nós como ficou nos seus jogos.
 
 Para atualizar a partir da 1.0.3 ou anterior, inicie a atualização uma vez à mão, pois a atualização de software antiga não consegue: ative o SSH nas Configurações, conecte com `ssh ps5@<endereço do PS4>` (senha `ps5`, se não a mudou) e execute
 
@@ -202,7 +199,7 @@ Para atualizar a partir da 1.0.3 ou anterior, inicie a atualização uma vez à 
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Ela instala todas as atualizações que faltam (a partir da 1.0.0 ou 1.0.1 isso inclui os pacotes do navegador da 1.0.2, cerca de 110 MB); depois reinicie pela tela inicial. A partir da 1.0.4, a atualização de software nas Configurações funciona. Instalações novas usam o `ps5-ps4-rootfs.tar.xz` da versão 1.0.18.
+Ela instala todas as atualizações que faltam (a partir da 1.0.0 ou 1.0.1 isso inclui os pacotes do navegador da 1.0.2, cerca de 110 MB); depois reinicie pela tela inicial. A partir da 1.0.4, a atualização de software nas Configurações funciona. Instalações novas usam o `ps5-ps4-rootfs.tar.xz` da versão 1.0.19.
 
 ## Estrutura do projeto
 

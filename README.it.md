@@ -187,14 +187,11 @@ Hai provato un gioco? Apri una [issue](https://github.com/blue0x1/EmuFive/issues
 <a id="changelog"></a>
 ## Registro delle modifiche
 
-### 1.0.18 (2026-12-25)
+### 1.0.19 (2026-12-26)
 
-- **I giochi 3D vanno più veloci.** L'emulatore distribuisce il lavoro su più core della CPU della PS4. Su una PS4 Pro: DREDGE 30–43 FPS, Teardown circa 18, Invincible VS 16–20 da fermi in combattimento e 10–13 in azione.
-- **Nitidezza dell'immagine** per i giochi Unreal (60%, 80% o 100%, nelle impostazioni del gioco): più bassa va più veloce e usa meno memoria. Provata con Invincible VS.
-- La schermata Home si avvia più in fretta, e giochi e sfondi cambiano più in fretta.
-- I trucchi si attivano e disattivano durante il gioco (tasto PS > Trucchi).
-- La memoria viene liberata dopo la chiusura di un gioco.
-- Novità, fateci sapere come va: giochi come immagini `.exfat` (unità USB e disco della PS4) e **Salta i disegni mesh** nelle impostazioni del gioco, per i giochi che si bloccano sui mesh shader della PS5.
+- **I tuoi file di trucchi.** Crea una cartella `PS5-cheats` sull'unità USB, mettici file `.json`, `.shn` o `.mc4`, poi apri Trucchi, il gioco, **Aggiungi un file di trucchi da USB**. Il gestore trucchi è in Impostazioni > Giochi.
+- **Trucchi più sicuri.** I giochi con i trucchi girano isolati: un trucco non può eseguire comandi, usare Internet o leggere i tuoi file. Il gioco online è disattivato finché i trucchi del gioco sono attivi. Un trucco cattivo può ancora bloccare il suo gioco o rovinarne i salvataggi, quindi aggiungi solo file di persone di cui ti fidi.
+- **Nitidezza dell'immagine per tutti i giochi** (nelle impostazioni del gioco): 60%, 80% o 100% dell'immagine 3D nei giochi Unreal, 1080p o 4K negli altri. Più bassa va più veloce e usa meno memoria. Fateci sapere come va nei vostri giochi.
 
 Per aggiornare dalla 1.0.3 o precedenti, avvia l'aggiornamento una volta a mano, perché il vecchio aggiornamento software non ci riesce: attiva SSH nelle Impostazioni, collegati con `ssh ps5@<indirizzo della PS4>` (password `ps5` se non l'hai cambiata) ed esegui
 
@@ -202,7 +199,7 @@ Per aggiornare dalla 1.0.3 o precedenti, avvia l'aggiornamento una volta a mano,
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Installa tutti gli aggiornamenti mancanti (dalla 1.0.0 o 1.0.1 include i pacchetti del browser della 1.0.2, circa 110 MB), poi riavvia dalla schermata Home. Dalla 1.0.4 l'aggiornamento software nelle Impostazioni funziona. Le nuove installazioni usano il `ps5-ps4-rootfs.tar.xz` della versione 1.0.18.
+Installa tutti gli aggiornamenti mancanti (dalla 1.0.0 o 1.0.1 include i pacchetti del browser della 1.0.2, circa 110 MB), poi riavvia dalla schermata Home. Dalla 1.0.4 l'aggiornamento software nelle Impostazioni funziona. Le nuove installazioni usano il `ps5-ps4-rootfs.tar.xz` della versione 1.0.19.
 
 ## Struttura del progetto
 

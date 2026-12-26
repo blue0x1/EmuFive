@@ -216,14 +216,11 @@ Tested a game? Open an [issue](https://github.com/blue0x1/EmuFive/issues) with t
 
 ## Changelog
 
-### 1.0.18 (2026-12-25)
+### 1.0.19 (2026-12-26)
 
-- **3D games run faster.** The emulator spreads its work over more of the PS4's CPU. On a PS4 Pro: DREDGE 30–43 FPS, Teardown about 18, Invincible VS 16–20 standing in a fight and 10–13 in action.
-- **Picture sharpness** for Unreal games (60%, 80% or 100%, in the game's settings): lower runs faster and needs less memory. Tested with Invincible VS.
-- The home screen starts faster, and games and backgrounds change faster.
-- Cheats can be turned on and off during a game (PS button > Cheats).
-- Memory is freed after a game closes.
-- New, please report how it goes: games as `.exfat` images (USB drive and PS4 drive), and **Skip mesh draws** in a game's settings, for games that hang on PS5 mesh shaders.
+- **Your own cheat files.** Make a folder `PS5-cheats` on the USB drive, put `.json`, `.shn` or `.mc4` files in it, then open Cheats, the game, **Add a cheat file from USB**. The cheat manager is in Settings > Games.
+- **Safer cheats.** Games with cheats run locked in: a cheat can't run commands, use the internet or read your files. Online play is off for a game while its cheats are on. A bad cheat can still crash its game or spoil that game's saves, so only add files from people you trust.
+- **Picture sharpness for every game** (in the game's settings): 60%, 80% or 100% of the 3D picture in Unreal games, 1080p or 4K in the others. Lower runs faster and needs less memory. Please report how it goes in your games.
 
 To update from 1.0.3 or earlier, start the update once by hand, since the old Software update cannot: turn on SSH in Settings, connect with `ssh ps5@<PS4 address>` (password `ps5` unless you changed it) and run
 
@@ -231,7 +228,7 @@ To update from 1.0.3 or earlier, start the update once by hand, since the old So
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-It installs every update you are missing (from 1.0.0 or 1.0.1 that includes 1.0.2's browser packages, about 110 MB), then restart from the home screen. From 1.0.4 on, Software update in Settings works. New installs use the `ps5-ps4-rootfs.tar.xz` of the 1.0.18 release.
+It installs every update you are missing (from 1.0.0 or 1.0.1 that includes 1.0.2's browser packages, about 110 MB), then restart from the home screen. From 1.0.4 on, Software update in Settings works. New installs use the `ps5-ps4-rootfs.tar.xz` of the 1.0.19 release.
 
 ## Project layout
 

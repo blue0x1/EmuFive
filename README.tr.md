@@ -187,14 +187,11 @@ Bir oyun mu denediniz? Oyunu, oyun kimliğini, konsol modelinizi, EmuFive sürü
 <a id="changelog"></a>
 ## Değişiklik günlüğü
 
-### 1.0.18 (2026-12-25)
+### 1.0.19 (2026-12-26)
 
-- **3D oyunlar daha hızlı.** Emülatör işini PS4 işlemcisinin daha fazla çekirdeğine dağıtıyor. PS4 Pro'da: DREDGE 30–43 FPS, Teardown yaklaşık 18, Invincible VS dövüşte dururken 16–20, hareket hâlinde 10–13.
-- Unreal oyunları için **Görüntü keskinliği** (%60, %80 veya %100, oyunun ayarlarında): düşük değer daha hızlıdır ve daha az bellek ister. Invincible VS ile denendi.
-- Ana ekran daha hızlı açılıyor; oyunlar ve arka planlar daha hızlı değişiyor.
-- Hileler oyun sırasında açılıp kapatılabiliyor (PS tuşu > Hileler).
-- Oyun kapandıktan sonra bellek boşaltılıyor.
-- Yeni, nasıl çalıştığını lütfen bildirin: `.exfat` imajı olarak oyunlar (USB sürücü ve PS4 diski) ve PS5 mesh shader'larında takılan oyunlar için oyunun ayarlarında **Mesh çizimlerini atla**.
+- **Kendi hile dosyalarınız.** USB sürücüsünde `PS5-cheats` klasörü oluşturun, içine `.json`, `.shn` veya `.mc4` dosyaları koyun, sonra Hileler'i, oyunu ve **USB'den hile dosyası ekle**'yi açın. Hile yöneticisi Ayarlar > Oyunlar'dadır.
+- **Daha güvenli hileler.** Hileli oyunlar kilitli bir alanda çalışır: hile komut çalıştıramaz, interneti kullanamaz, dosyalarınızı okuyamaz. Oyunun hileleri açıkken çevrim içi oyun kapalıdır. Kötü bir hile yine de oyununu çökertebilir veya o oyunun kayıtlarını bozabilir; yalnızca güvendiğiniz kişilerin dosyalarını ekleyin.
+- **Her oyun için Görüntü keskinliği** (oyunun ayarlarında): Unreal oyunlarında 3D görüntünün %60, %80 veya %100'ü, diğerlerinde 1080p veya 4K. Düşük değer daha hızlıdır ve daha az bellek ister. Oyunlarınızda nasıl çalıştığını lütfen bildirin.
 
 1.0.3 veya önceki bir sürümden güncellemek için, eski yazılım güncellemesi bunu yapamadığından güncellemeyi bir kez elle başlatın: Ayarlar'da SSH'yi açın, `ssh ps5@<PS4 adresi>` ile bağlanın (değiştirmediyseniz parola `ps5`) ve çalıştırın:
 
@@ -202,7 +199,7 @@ Bir oyun mu denediniz? Oyunu, oyun kimliğini, konsol modelinizi, EmuFive sürü
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Eksik tüm güncellemeleri kurar (1.0.0 veya 1.0.1'den buna 1.0.2'nin yaklaşık 110 MB'lık tarayıcı paketleri dahildir); ardından ana ekrandan yeniden başlatın. 1.0.4'ten itibaren Ayarlar'daki yazılım güncellemesi çalışır. Yeni kurulumlar 1.0.18 sürümündeki `ps5-ps4-rootfs.tar.xz` dosyasını kullanır.
+Eksik tüm güncellemeleri kurar (1.0.0 veya 1.0.1'den buna 1.0.2'nin yaklaşık 110 MB'lık tarayıcı paketleri dahildir); ardından ana ekrandan yeniden başlatın. 1.0.4'ten itibaren Ayarlar'daki yazılım güncellemesi çalışır. Yeni kurulumlar 1.0.19 sürümündeki `ps5-ps4-rootfs.tar.xz` dosyasını kullanır.
 
 ## Proje yapısı
 

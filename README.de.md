@@ -187,14 +187,11 @@ Ein Spiel getestet? Eröffne ein [Issue](https://github.com/blue0x1/EmuFive/issu
 <a id="changelog"></a>
 ## Änderungsprotokoll
 
-### 1.0.18 (2026-12-25)
+### 1.0.19 (2026-12-26)
 
-- **3D-Spiele laufen schneller.** Der Emulator verteilt seine Arbeit auf mehr Kerne der PS4-CPU. Auf einer PS4 Pro: DREDGE 30–43 FPS, Teardown etwa 18, Invincible VS 16–20 im Kampf beim Stehen und 10–13 in Bewegung.
-- **Bildschärfe** für Unreal-Spiele (60 %, 80 % oder 100 %, in den Einstellungen des Spiels): weniger läuft schneller und braucht weniger Speicher. Getestet mit Invincible VS.
-- Der Startbildschirm startet schneller, und Spiele und Hintergründe wechseln schneller.
-- Cheats lassen sich während des Spiels ein- und ausschalten (PS-Taste > Cheats).
-- Der Speicher wird nach dem Schließen eines Spiels freigegeben.
-- Neu, bitte berichtet, wie es läuft: Spiele als `.exfat`-Images (USB-Laufwerk und PS4-Laufwerk) und **Mesh-Zeichnungen überspringen** in den Einstellungen des Spiels, für Spiele, die an PS5-Mesh-Shadern hängen bleiben.
+- **Eigene Cheat-Dateien.** Lege auf dem USB-Laufwerk einen Ordner `PS5-cheats` an, kopiere `.json`-, `.shn`- oder `.mc4`-Dateien hinein und öffne dann Cheats, das Spiel, **Cheat-Datei von USB hinzufügen**. Der Cheat-Manager ist unter Einstellungen > Spiele.
+- **Sicherere Cheats.** Spiele mit Cheats laufen abgeschottet: Ein Cheat kann keine Befehle ausführen, nicht ins Internet und deine Dateien nicht lesen. Online-Spiel ist aus, solange die Cheats des Spiels an sind. Ein schlechter Cheat kann sein Spiel weiterhin abstürzen lassen oder dessen Spielstände beschädigen, also füge nur Dateien von Leuten hinzu, denen du vertraust.
+- **Bildschärfe für jedes Spiel** (in den Einstellungen des Spiels): 60 %, 80 % oder 100 % des 3D-Bildes in Unreal-Spielen, 1080p oder 4K in den anderen. Weniger läuft schneller und braucht weniger Speicher. Bitte berichtet, wie es in euren Spielen läuft.
 
 Um von 1.0.3 oder älter zu aktualisieren, starte das Update einmal von Hand, da die alte Softwareaktualisierung es nicht kann: SSH in den Einstellungen einschalten, mit `ssh ps5@<Adresse der PS4>` verbinden (Passwort `ps5`, falls nicht geändert) und ausführen:
 
@@ -202,7 +199,7 @@ Um von 1.0.3 oder älter zu aktualisieren, starte das Update einmal von Hand, da
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Es installiert alle fehlenden Updates (von 1.0.0 oder 1.0.1 aus gehören die Browser-Pakete von 1.0.2 dazu, etwa 110 MB); danach über den Startbildschirm neu starten. Ab 1.0.4 funktioniert die Softwareaktualisierung in den Einstellungen. Neuinstallationen verwenden die `ps5-ps4-rootfs.tar.xz` der Version 1.0.18.
+Es installiert alle fehlenden Updates (von 1.0.0 oder 1.0.1 aus gehören die Browser-Pakete von 1.0.2 dazu, etwa 110 MB); danach über den Startbildschirm neu starten. Ab 1.0.4 funktioniert die Softwareaktualisierung in den Einstellungen. Neuinstallationen verwenden die `ps5-ps4-rootfs.tar.xz` der Version 1.0.19.
 
 ## Projektaufbau
 
