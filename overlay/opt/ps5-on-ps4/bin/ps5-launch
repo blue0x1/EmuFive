@@ -14,7 +14,8 @@
 #     on the home screen), and a crash saves a report with the log (lib/ps5/report.py),
 #   - in Unreal games that have it, the picture sharpness is set in the running game (unreal.py),
 #   - with the cheat manager on, the cheats turned on for this game version go to KytyPS5
-#     (--game-patch $XDG_RUNTIME_DIR/ps5-cheats.json).
+#     (--game-patch $XDG_RUNTIME_DIR/ps5-cheats.json), and the game runs locked in (locked.py): a
+#     cheat is program code, and must not reach anything but the game.
 # Exits with KytyPS5's exit code (128 + the signal when it was stopped by one).
 #   ps5-launch GAME [extra KytyPS5 options...]
 import json
@@ -26,7 +27,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
-from ps5 import cheats, report, store, system, unreal  # noqa: E402
+from ps5 import cheats, locked, report, store, system, unreal  # noqa: E402
 
 KYTY = "/opt/kytyps5/kyty_emulator"
 STATE = os.path.join(system.RUNTIME, "ps5-game.json")
@@ -167,6 +168,34 @@ def cheat_options(settings, game):
     return ["--game-patch", CHEATS]
 
 
+def start_locked(args, settings, games, game, work):
+    """The game, shut in (locked.py) because the cheat manager is on: cheats are program code by
+    others. None when it starts as usual; `args` is then without cheats."""
+    with_cheats = "--game-patch" in args
+    if "--network-connected" in args and not with_cheats:
+        return None         # The game may use the local network, and has no cheats now.
+    # Not the USB drive: other people's files stay out.
+    before = os.environ["KYTY_MOUNTS"]
+    os.environ["KYTY_MOUNTS"] = "/data=" + system.DATA_DIR
+    try:
+        child = locked.start(args, game, work, read=[CHEATS] if with_cheats else [],
+                             write=[system.DATA_DIR, system.FAILED_SHADERS, system.LAST_SHADERS])
+        print("ps5-launch: the game is locked in (cheats can be used)", flush=True)
+        return child
+    except OSError as error:
+        print(f"ps5-launch: the game could not be locked in ({error}), so cheats are not used", flush=True)
+    os.environ["KYTY_MOUNTS"] = before
+    if with_cheats:
+        at = args.index("--game-patch")
+        del args[at:at + 2]
+        try:
+            subprocess.Popen([sys.executable, NOTIFY, "Cheats are off", "The game could not be started safely with "
+                              "cheats.", "--seconds", "6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
+    return None
+
+
 def main():
     if len(sys.argv) < 2:
         print("usage: ps5-launch GAME [options...]", file=sys.stderr)
@@ -227,11 +256,14 @@ def main():
     # Before the start: the first pictures must have the right size already (KytyPS5 keeps their memory).
     unreal_settings = unreal.table(game)
     started = time.monotonic()
-    child = subprocess.Popen(args)
+    child = start_locked(args, settings, games, game, work) if settings["cheats"] else None
+    is_locked = child is not None
+    if child is None:
+        child = subprocess.Popen(args)
     # A stop request for the launcher goes to the game.
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, lambda number, _frame: child.send_signal(number))
-    state = {"pid": child.pid, "path": path, "title": game.title, "key": game.key}
+    state = {"pid": child.pid, "path": path, "title": game.title, "key": game.key, "locked": is_locked}
     try:
         store.write_private(STATE, json.dumps(state) + "\n")
     except OSError:
@@ -259,7 +291,8 @@ def main():
 
 def settings_used(settings, games, game):
     """The settings worth knowing in a report, in words."""
-    used = ["GPU-shared memory " + ("on" if settings["gpu_shared_memory"] else "off")]
+    used = ["Locked in"] if store.read_json(STATE).get("locked") else []
+    used += ["GPU-shared memory " + ("on" if settings["gpu_shared_memory"] else "off")]
     for name, label, _ in store.SPEED_OPTIONS:
         used.append(label + (" on" if games.speed(game.key, game.title_id, settings, name) else " off"))
     entry = games.get(game.key)

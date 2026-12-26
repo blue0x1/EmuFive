@@ -12,6 +12,11 @@ cheat's original bytes ("off") and writes the cheat's bytes ("on") before the ga
     ~/.config/ps5-on-ps4/cheats/files/NAME.json each file, downloaded when its game is opened
     ~/.config/ps5-on-ps4/cheats/selection.json  the cheats turned on, per title ID and version
 
+    ~/.config/ps5-on-ps4/cheats/own/NAME.json   files the user added from a USB drive (PS5-cheats/)
+
+A cheat is program code, and anybody can write a file. So files are read strictly and only their
+known parts are kept (clean()), and cheats are only used in a game that runs locked in (locked.py).
+
 ps5-launch writes the chosen cheats of the game that starts to $XDG_RUNTIME_DIR/ps5-cheats.json.
 
 During a game (paused by the PS button) cheats are turned on and off at once: the home screen
@@ -20,12 +25,15 @@ the launch file also has the other cheats' code caves, as zeros, so KytyPS5 sets
 (when at least one cheat is on at the start; otherwise cheats with code caves need a restart)."""
 
 import base64
+import hashlib
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
+import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -38,14 +46,22 @@ DIR = os.path.join(store.CONFIG_DIR, "cheats")
 INDEX_FILE = os.path.join(DIR, "index.json")
 FILES_DIR = os.path.join(DIR, "files")
 SELECTION_FILE = os.path.join(DIR, "selection.json")
+OWN_DIR = os.path.join(DIR, "own")
+USB_DIR = os.path.join(system.USB_MOUNT, "PS5-cheats")
 USER_AGENT = "EmuFive"
 INDEX_LIMIT = 4 * 1024 * 1024
 FILE_LIMIT = 8 * 1024 * 1024
+# The most a file may have; real ones have far less.
+OWN_LIMIT, MAX_FILES, MAX_CHEATS, MAX_WRITES, MAX_BYTES = 2 * 1024 * 1024, 300, 300, 4000, 64 * 1024
+MAX_SPAN = 4 * 1024 ** 3        # How far apart a file's writes may be.
 # MC4 is base64 of AES-256-CBC with a fixed key and IV (as in KytyPS5's launcher, cheatFile.cpp).
 MC4_KEY = b"304c6528f659c766110239a51cl5dd9c"
 MC4_IV = b"u@}kzW2u[u(8DWar"
 
 _NAME = re.compile(r"\A(PPSA[0-9]{5})_([0-9]+(?:\.[0-9]+)+)_[A-Za-z0-9_.-]+\.(json|mc4|shn)\Z")
+_OWN = re.compile(r"\A(PPSA[0-9]{5})_([0-9]+(?:\.[0-9]+)+)_own-[0-9a-f]{12}\.json\Z")
+_ID = re.compile(r"\APPSA[0-9]{5}\Z")
+_VERSION = re.compile(r"\A[0-9]{1,4}(?:\.[0-9]{1,6}){1,3}\Z")
 _HEX = re.compile(r"\A(?:[0-9a-fA-F]{2})+\Z")
 _OFFSET = re.compile(r"\A(?:0[xX])?[0-9a-fA-F]{1,16}\Z")
 _SECTION_KEYS = ("section", "sectionName", "sectionProtection", "logicalOffset", "sectionOffset")
@@ -104,8 +120,11 @@ def update_index():
 
 
 def entries(index, title_id, version=None):
-    """The cheat files for a game (only those for `version` when given)."""
-    found = index["games"].get(title_id.upper(), []) if title_id else []
+    """The cheat files for a game (only those for `version` when given); the user's own first."""
+    if not title_id:
+        return []
+    found = [e for e in _own_entries() if e["title_id"] == title_id.upper()] \
+        + index["games"].get(title_id.upper(), [])
     return [e for e in found if version is None or e["version"] == version]
 
 
@@ -121,6 +140,8 @@ def trainer_to_plan(data):
     end = text.find("</Trainer>")
     if end < 0:
         raise ValueError("not a cheat trainer file")
+    if "<!" in text[:end].replace("<!--", ""):      # Own XML words, which can grow without end.
+        raise ValueError("not a plain cheat trainer file")
     root = ET.fromstring(text[:end + len("</Trainer>")])
     mods = []
     for cheat in root.iter("Cheat"):
@@ -190,12 +211,155 @@ def problem(plan):
     return None
 
 
+def _text(value, length):
+    """Text from a file, safe to show: one line, no control or direction characters."""
+    text = "".join(c if unicodedata.category(c)[0] != "C" else " " for c in str(value))
+    return " ".join(text.split())[:length].strip()
+
+
+def clean(plan):
+    """A new plan with only the parts that are used, each checked. ValueError for a file that is
+    too large or not as it should be. problem() must have been asked before."""
+    title_id, version = str(plan.get("id", "")).upper(), str(plan.get("version", ""))
+    if not _ID.match(title_id) or not _VERSION.match(version):
+        raise ValueError("The cheat file does not say which PS5 game and version it is for.")
+    mods, writes, offsets = [], 0, []
+    for mod in plan["mods"]:
+        memory = []
+        for write in mod["memory"]:
+            offset, on, off = int(str(write["offset"]), 16), str(write["on"]), str(write["off"])
+            writes += 1
+            if len(on) != len(off) or len(on) > 2 * MAX_BYTES or offset >= 1 << 48:
+                raise ValueError("The cheat file is too large.")
+            offsets += [offset, offset + len(on) // 2]
+            memory.append({"offset": f"{offset:X}", "on": on.upper(), "off": off.upper()})
+        name = _text(mod["name"], 80)
+        if not name:
+            raise ValueError("The cheat file has a cheat without a name.")
+        mods.append({"name": name, "memory": memory})
+        if len(mods) > MAX_CHEATS or writes > MAX_WRITES or max(offsets) - min(offsets) > MAX_SPAN:
+            raise ValueError("The cheat file is too large.")
+    made = plan.get("credits") or []
+    made = [_text(n, 40) for n in (made if isinstance(made, list) else [made])[:5]]
+    return {"name": _text(plan.get("name", ""), 80), "id": title_id, "version": version, "process": "eboot.bin",
+            "credits": [n for n in made if n], "mods": mods}
+
+
+# The user's own files ---------------------------------------------------------------------------
+
+_own_cache = (None, [])
+
+
+def _own_entries():
+    """The files added from USB, like the index's entries. Read again only when the folder changed
+    (the cheat page asks for each picture it draws)."""
+    global _own_cache
+    try:
+        changed = os.stat(OWN_DIR).st_mtime_ns
+    except OSError:
+        return []
+    if _own_cache[0] != changed:
+        found = []
+        for name in sorted(os.listdir(OWN_DIR)):
+            match = _OWN.match(name)
+            if match:
+                plan = store.read_json(os.path.join(OWN_DIR, name))
+                found.append({"file": name, "title_id": match.group(1), "version": match.group(2), "format": "USB",
+                              "title": _text(plan.get("name", ""), 80), "source": _text(plan.get("source", ""), 60)})
+        _own_cache = (changed, found)
+    return _own_cache[1]
+
+
+def is_own(name):
+    return bool(name and _OWN.match(name))
+
+
+def _read_usb(folder, name):
+    """A file of the USB folder (an open folder): only a real file, not a link or a device."""
+    file = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=folder)
+    with open(file, "rb") as f:
+        info = os.fstat(f.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("not a file")
+        data = f.read(OWN_LIMIT + 1)
+    if len(data) > OWN_LIMIT:
+        raise ValueError("The cheat file is too large.")
+    return data
+
+
+def parse(data, fmt):
+    """The clean plan in a cheat file's bytes. ValueError says what is wrong."""
+    invalid = "The cheat file is not valid."
+    try:
+        plan = json.loads(data.decode("utf-8-sig")) if fmt == "json" else \
+            trainer_to_plan(data) if fmt == "shn" else mc4_to_plan(data)
+    except (ValueError, ET.ParseError, RecursionError, OSError, subprocess.SubprocessError):
+        raise ValueError(invalid) from None
+    try:
+        why = problem(plan)
+        if why is None:
+            return clean(plan)
+    except (TypeError, KeyError, AttributeError):
+        why = invalid
+    raise ValueError(why)
+
+
+def usb_files(title_id, version):
+    """The cheat files in PS5-cheats on the USB drive for this game version:
+    ([(file name, plan)], [(file name, why it can't be used)])."""
+    good, bad = [], []
+    try:
+        folder = os.open(USB_DIR, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return good, bad
+    try:
+        names = [n for n in sorted(os.listdir(folder)) if not n.startswith(".")
+                 and n.lower().rsplit(".", 1)[-1] in FORMATS][:MAX_FILES]
+        for name in names:
+            try:
+                plan = parse(_read_usb(folder, name), name.lower().rsplit(".", 1)[-1])
+            except (OSError, ValueError) as error:
+                bad.append((_text(name, 60), str(error) if isinstance(error, ValueError) else "It could not be read."))
+                continue
+            if plan["id"] != title_id.upper():
+                continue
+            if plan["version"] != version:
+                bad.append((_text(name, 60), f"It is for version {plan['version']} of this game."))
+            else:
+                good.append((_text(name, 60), plan))
+    finally:
+        os.close(folder)
+    return good, bad
+
+
+def add_own(source, plan):
+    """Keeps a plan of usb_files(); returns its name for load()."""
+    text = json.dumps(dict(plan, source=source), indent=1) + "\n"
+    digest = hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()[:12]
+    name = f"{plan['id']}_{plan['version']}_own-{digest}.json"
+    os.makedirs(OWN_DIR, exist_ok=True)
+    _write(os.path.join(OWN_DIR, name), text)
+    return name
+
+
+def delete_own(name):
+    if is_own(name):
+        try:
+            os.remove(os.path.join(OWN_DIR, name))
+        except OSError:
+            pass
+
+
 def _cached(name):
     return os.path.join(FILES_DIR, os.path.splitext(name)[0] + ".json")
 
 
 def load(name):
-    """(plan, None) for a cheat file of the index, downloaded the first time; (None, message)."""
+    """(plan, None) for a cheat file: one of the user's own, or one of the index, downloaded the
+    first time; (None, message)."""
+    if _OWN.match(name):
+        plan = store.read_json(os.path.join(OWN_DIR, name))
+        return (plan, None) if plan else (None, "The cheats could not be read.")
     path = _cached(name)
     plan = store.read_json(path)
     if not plan:
@@ -272,10 +436,16 @@ def launch_plan(title_id, version, path):
     why = problem(plan)
     if why:
         return why
-    mods = [dict(m, enabled=True) for m in plan["mods"] if str(m.get("name", "")).strip() in names]
-    if not mods:
+    # Names as in the file: clean() may shorten them.
+    chosen_mods = [i for i, m in enumerate(plan["mods"]) if str(m.get("name", "")).strip() in names]
+    if not chosen_mods:
         return []
-    reserve = _reserve(plan, names)
+    try:
+        plan = clean(plan)
+    except (ValueError, KeyError, TypeError) as error:
+        return str(error)
+    mods = [dict(plan["mods"][i], enabled=True) for i in chosen_mods]
+    reserve = _reserve(plan, {m["name"] for m in mods})
     out = dict(plan, mods=mods + ([reserve] if reserve else []))
     _write(path, json.dumps(out) + "\n")
     return [m["name"] for m in mods]
@@ -314,6 +484,12 @@ def running_pid(game_path):
         return pid if os.path.realpath(state["path"]) == os.path.realpath(game_path) else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def runs_locked(pid):
+    """True when the running game was started locked in (locked.py): only then it may get cheats."""
+    state = store.read_json(GAME_STATE)
+    return state.get("pid") == pid and state.get("locked") is True
 
 
 def _writes(plan):
@@ -391,6 +567,8 @@ def apply_live(pid, file, names):
     (paused) game. Returns (ok, message)."""
     if not file:
         return True, ""
+    if not runs_locked(pid):
+        return False, "Restart the game to use cheats." if names else ""
     plan, error = load(file)
     if plan is None:
         return False, error

@@ -7684,5 +7684,122 @@
 "de": "Schneller",
 "it": "Più veloce",
 "pt": "Mais rápida"
-}
+},
+  "Add a cheat file from USB": {
+    "ar": "إضافة ملف غش من USB",
+    "fr": "Ajouter un fichier de triche depuis l'USB",
+    "tr": "USB'den hile dosyası ekle",
+    "es": "Añadir un archivo de trucos desde USB",
+    "de": "Cheat-Datei von USB hinzufügen",
+    "it": "Aggiungi un file di trucchi da USB",
+    "pt": "Adicionar um arquivo de trapaças do USB"
+  },
+  "Delete this cheat file": {
+    "ar": "حذف ملف الغش هذا",
+    "fr": "Supprimer ce fichier de triche",
+    "tr": "Bu hile dosyasını sil",
+    "es": "Eliminar este archivo de trucos",
+    "de": "Diese Cheat-Datei löschen",
+    "it": "Elimina questo file di trucchi",
+    "pt": "Excluir este arquivo de trapaças"
+  },
+  "Delete this cheat file? The file on the USB drive stays.": {
+    "ar": "حذف ملف الغش هذا؟ يبقى الملف على وحدة USB.",
+    "fr": "Supprimer ce fichier de triche ? Le fichier sur la clé USB reste.",
+    "tr": "Bu hile dosyası silinsin mi? USB sürücüsündeki dosya kalır.",
+    "es": "¿Eliminar este archivo de trucos? El archivo de la unidad USB se queda.",
+    "de": "Diese Cheat-Datei löschen? Die Datei auf dem USB-Laufwerk bleibt.",
+    "it": "Eliminare questo file di trucchi? Il file sull'unità USB resta.",
+    "pt": "Excluir este arquivo de trapaças? O arquivo no USB continua lá."
+  },
+  "Cheat files on the USB drive": {
+    "ar": "ملفات الغش على وحدة USB",
+    "fr": "Fichiers de triche sur la clé USB",
+    "tr": "USB sürücüsündeki hile dosyaları",
+    "es": "Archivos de trucos en la unidad USB",
+    "de": "Cheat-Dateien auf dem USB-Laufwerk",
+    "it": "File di trucchi sull'unità USB",
+    "pt": "Arquivos de trapaças no USB"
+  },
+  "Reading the USB drive…": {
+    "ar": "جارٍ قراءة وحدة USB…",
+    "fr": "Lecture de la clé USB…",
+    "tr": "USB sürücüsü okunuyor…",
+    "es": "Leyendo la unidad USB…",
+    "de": "USB-Laufwerk wird gelesen…",
+    "it": "Lettura dell'unità USB…",
+    "pt": "Lendo o USB…"
+  },
+  "No cheat file for this game was found. Make a folder PS5-cheats on the USB drive and put .json, .shn or .mc4 files in it.": {
+    "ar": "لم يُعثر على ملف غش لهذه اللعبة. أنشئ مجلد PS5-cheats على وحدة USB وضع فيه ملفات .json أو .shn أو .mc4.",
+    "fr": "Aucun fichier de triche pour ce jeu. Créez un dossier PS5-cheats sur la clé USB et mettez-y des fichiers .json, .shn ou .mc4.",
+    "tr": "Bu oyun için hile dosyası bulunamadı. USB sürücüsünde PS5-cheats klasörü oluşturup içine .json, .shn veya .mc4 dosyaları koyun.",
+    "es": "No se encontró ningún archivo de trucos para este juego. Crea una carpeta PS5-cheats en la unidad USB y pon en ella archivos .json, .shn o .mc4.",
+    "de": "Keine Cheat-Datei für dieses Spiel gefunden. Lege auf dem USB-Laufwerk einen Ordner PS5-cheats an und kopiere .json-, .shn- oder .mc4-Dateien hinein.",
+    "it": "Nessun file di trucchi per questo gioco. Crea una cartella PS5-cheats sull'unità USB e mettici file .json, .shn o .mc4.",
+    "pt": "Nenhum arquivo de trapaças para este jogo. Crie uma pasta PS5-cheats no USB e coloque nela arquivos .json, .shn ou .mc4."
+  },
+  "A cheat is program code. Only add files from people you trust. The game runs locked in: the cheat can't run commands, use the internet or read your files, but a bad one can crash the game or spoil this game's saves.": {
+    "ar": "الغش عبارة عن شيفرة برمجية. أضف فقط ملفات من أشخاص تثق بهم. تعمل اللعبة داخل بيئة مغلقة: لا يستطيع الغش تنفيذ أوامر أو استخدام الإنترنت أو قراءة ملفاتك، لكن الغش السيئ قد يوقف اللعبة أو يفسد حفظ هذه اللعبة.",
+    "fr": "Une triche est du code. N'ajoutez que des fichiers de personnes de confiance. Le jeu tourne isolé : la triche ne peut pas lancer de commandes, utiliser Internet ni lire vos fichiers, mais une mauvaise peut faire planter le jeu ou abîmer ses sauvegardes.",
+    "tr": "Hile bir program kodudur. Yalnızca güvendiğiniz kişilerin dosyalarını ekleyin. Oyun kilitli bir alanda çalışır: hile komut çalıştıramaz, interneti kullanamaz, dosyalarınızı okuyamaz; ama kötü bir hile oyunu çökertebilir veya bu oyunun kayıtlarını bozabilir.",
+    "es": "Un truco es código de programa. Añade solo archivos de personas de confianza. El juego funciona aislado: el truco no puede ejecutar comandos, usar internet ni leer tus archivos, pero uno malo puede bloquear el juego o dañar sus partidas guardadas.",
+    "de": "Ein Cheat ist Programmcode. Füge nur Dateien von Leuten hinzu, denen du vertraust. Das Spiel läuft abgeschottet: Der Cheat kann keine Befehle ausführen, nicht ins Internet und deine Dateien nicht lesen, aber ein schlechter kann das Spiel abstürzen lassen oder seine Spielstände beschädigen.",
+    "it": "Un trucco è codice di programma. Aggiungi solo file di persone fidate. Il gioco gira isolato: il trucco non può eseguire comandi, usare internet o leggere i tuoi file, ma uno cattivo può bloccare il gioco o rovinare i suoi salvataggi.",
+    "pt": "Uma trapaça é código de programa. Adicione só arquivos de pessoas de confiança. O jogo roda isolado: a trapaça não pode executar comandos, usar a internet nem ler seus arquivos, mas uma ruim pode travar o jogo ou estragar os saves dele."
+  },
+  "Restart the game to use cheats.": {
+    "ar": "أعد تشغيل اللعبة لاستخدام الغش.",
+    "fr": "Relancez le jeu pour utiliser les triches.",
+    "tr": "Hileleri kullanmak için oyunu yeniden başlatın.",
+    "es": "Reinicia el juego para usar trucos.",
+    "de": "Starte das Spiel neu, um Cheats zu benutzen.",
+    "it": "Riavvia il gioco per usare i trucchi.",
+    "pt": "Reinicie o jogo para usar trapaças."
+  },
+  "Cheats are off": {
+    "ar": "الغش متوقف",
+    "fr": "Triches désactivées",
+    "tr": "Hileler kapalı",
+    "es": "Trucos desactivados",
+    "de": "Cheats sind aus",
+    "it": "Trucchi disattivati",
+    "pt": "Trapaças desativadas"
+  },
+  "The game could not be started safely with cheats.": {
+    "ar": "تعذّر تشغيل اللعبة مع الغش بأمان.",
+    "fr": "Le jeu n'a pas pu être lancé avec les triches en toute sécurité.",
+    "tr": "Oyun hilelerle güvenli biçimde başlatılamadı.",
+    "es": "No se pudo iniciar el juego con trucos de forma segura.",
+    "de": "Das Spiel konnte mit Cheats nicht sicher gestartet werden.",
+    "it": "Non è stato possibile avviare il gioco con i trucchi in sicurezza.",
+    "pt": "Não foi possível iniciar o jogo com trapaças com segurança."
+  },
+  "The cheat file is too large.": {
+    "ar": "ملف الغش كبير جدًا.",
+    "fr": "Le fichier de triche est trop grand.",
+    "tr": "Hile dosyası çok büyük.",
+    "es": "El archivo de trucos es demasiado grande.",
+    "de": "Die Cheat-Datei ist zu groß.",
+    "it": "Il file di trucchi è troppo grande.",
+    "pt": "O arquivo de trapaças é grande demais."
+  },
+  "It is for version {v} of this game.": {
+    "ar": "هذا الملف للإصدار {v} من هذه اللعبة.",
+    "fr": "Il est pour la version {v} de ce jeu.",
+    "tr": "Bu oyunun {v} sürümü için.",
+    "es": "Es para la versión {v} de este juego.",
+    "de": "Sie ist für Version {v} dieses Spiels.",
+    "it": "È per la versione {v} di questo gioco.",
+    "pt": "É para a versão {v} deste jogo."
+  },
+  "Adds a Cheats tile to the home screen, to turn on cheats for your games. Cheats can break saves and online play, so back up your saves first. Games run locked in while this is on, so a cheat reaches only its own game.": {
+    "ar": "يضيف مربع الغش إلى الشاشة الرئيسية لتشغيل الغش في ألعابك. قد يفسد الغش الحفظ واللعب عبر الإنترنت، لذا انسخ حفظك احتياطياً أولاً. تعمل الألعاب داخل بيئة مغلقة أثناء تشغيل هذا الخيار، فلا يصل الغش إلا إلى لعبته.",
+    "fr": "Ajoute une tuile Triches à l'écran d'accueil pour activer des triches dans vos jeux. Les triches peuvent abîmer les sauvegardes et le jeu en ligne : sauvegardez-les d'abord. Les jeux tournent isolés tant que c'est activé : une triche n'atteint que son jeu.",
+    "tr": "Ana ekrana, oyunlarınızda hileleri açmak için bir Hileler kutucuğu ekler. Hileler kayıtları ve çevrim içi oyunu bozabilir, bu yüzden önce kayıtlarınızı yedekleyin. Bu açıkken oyunlar kilitli bir alanda çalışır, hile yalnızca kendi oyununa ulaşır.",
+    "es": "Añade un mosaico de Trucos a la pantalla de inicio para activar trucos en tus juegos. Los trucos pueden dañar las partidas guardadas y el juego en línea, así que haz primero una copia. Con esto activado los juegos funcionan aislados y un truco solo alcanza su juego.",
+    "de": "Fügt dem Startbildschirm eine Cheats-Kachel hinzu, um Cheats für deine Spiele einzuschalten. Cheats können Spielstände und Online-Spiel beschädigen, sichere deine Spielstände also zuerst. Solange dies an ist, laufen Spiele abgeschottet, ein Cheat erreicht nur sein eigenes Spiel.",
+    "it": "Aggiunge un riquadro Trucchi alla schermata principale per attivare i trucchi nei tuoi giochi. I trucchi possono rovinare i salvataggi e il gioco online, quindi fai prima un backup. Con questa opzione i giochi girano isolati e un trucco raggiunge solo il suo gioco.",
+    "pt": "Adiciona um bloco Trapaças à tela inicial para ativar trapaças nos seus jogos. Trapaças podem estragar jogos salvos e o jogo online, então faça backup dos seus jogos salvos antes. Com isto ligado os jogos rodam isolados e uma trapaça só alcança o próprio jogo."
+  }
 }

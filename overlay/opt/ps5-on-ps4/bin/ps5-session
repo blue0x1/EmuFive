@@ -90,7 +90,10 @@ xset s off -dpms 2>/dev/null
 xsetroot -solid "#0c0a1c" 2>/dev/null
 "$BIN/ps5-backdrop" render > "$HOME/.ps5-backdrop.log" 2>&1 &
 # Kiosk window manager: every window full screen, no title bars.
-matchbox-window-manager -use_titlebar no -use_cursor no &
+# No key shortcuts: its own ones open a terminal (Ctrl+Alt+X).
+matchbox-window-manager -use_titlebar no -use_cursor no -kbdconfig /dev/null &
+# For games with cheats (lib/ps5/locked.py): the screen and the sound are set up for them.
+: > "$RUNTIME/ps5-lock-ready"
 # The PS button and screenshots.
 python3 "$BIN/ps5-guide" > "$HOME/.ps5-guide.log" 2>&1 &
 

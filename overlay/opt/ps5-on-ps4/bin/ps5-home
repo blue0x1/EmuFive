@@ -2067,7 +2067,8 @@ class SettingsScreen(RowList):
                         "Teardown runs faster with both off, so they start off for it."),
             self.setting_toggle("Cheat manager", "cheats", after=lambda: h.refresh_games(force=True)),
             Row("info", "Adds a Cheats tile to the home screen, to turn on cheats for your games. "
-                        "Cheats can break saves and online play, so back up your saves first."),
+                        "Cheats can break saves and online play, so back up your saves first. Games run "
+                        "locked in while this is on, so a cheat reaches only its own game."),
             Row("info", "Press OPTIONS on a game for favorites, hiding it and its own settings."),
             Row("info", "Favorites come first and have a star."),
             Row("header", "For all games"),
@@ -3791,13 +3792,81 @@ class CheatGame(RowList):
                 self.save(live=False)
                 self.load_file()
 
-        items = [(f"{f['format']}  ·  {f['file'].rsplit('_', 1)[-1].split('.')[0]}", f["file"]) for f in self.files]
-        h.push(Picker(h, "Cheat file", items, self.file, picked))
+        h.push(Picker(h, "Cheat file", [(self.file_label(f), f["file"]) for f in self.files], self.file, picked))
+
+    @staticmethod
+    def file_label(f):
+        if f["format"] == "USB":
+            return f"USB  ·  {f['source']}"
+        return f"{f['format']}  ·  {f['file'].rsplit('_', 1)[-1].split('.')[0]}"
+
+    def add_from_usb(self):
+        """Looks for cheat files for this game in PS5-cheats on the USB drive; one is chosen, and
+        added after a warning."""
+        h, g = self.home, self.game
+        if not system.mounted(system.USB_MOUNT):
+            h.push(Dialog(h, "No USB drive is connected."))
+            return
+        found = {}
+
+        def work():
+            found["good"], found["bad"] = cheats.usb_files(g.title_id, g.version)
+            return True, ""
+
+        def after(ok, message):
+            good, bad = found.get("good", []), found.get("bad", [])
+            if not ok:
+                h.push(Dialog(h, message))
+            elif good:
+                h.push(Picker(h, "Cheat files on the USB drive", [(name, i) for i, (name, _) in enumerate(good)],
+                              None, lambda i: self.ask_add(*good[i])))
+            elif bad:
+                h.push(Dialog(h, bad[0][1], title=bad[0][0]))
+            else:
+                h.push(Dialog(h, "No cheat file for this game was found. Make a folder PS5-cheats on the USB drive "
+                                 "and put .json, .shn or .mc4 files in it."))
+
+        h.push(Busy(h, "Reading the USB drive…", work, after=after))
+
+    def ask_add(self, name, plan):
+        h = self.home
+
+        def add():
+            if self.on:
+                self.on = set()
+                self.save()           # The old file's cheats off in a running game.
+            file = cheats.add_own(name, plan)
+            cheats.set_choice(self.game.title_id, self.game.version, file, [])
+            self.load_list()
+
+        h.push(Dialog(h, "A cheat is program code. Only add files from people you trust. The game runs locked in: the "
+                         "cheat can't run commands, use the internet or read your files, but a bad one can crash "
+                         "the game or spoil this game's saves.",
+                      [("Cancel", None), ("Add", add)], title=name))
+
+    def ask_delete(self):
+        h, file = self.home, self.file
+
+        def delete():
+            self.on = set()
+            self.save()
+            cheats.delete_own(file)
+            self.load_list()
+
+        h.push(Dialog(h, "Delete this cheat file? The file on the USB drive stays.",
+                      [("Delete", delete), ("Cancel", None)]))
 
     def rows(self):
+        rows = self.file_rows()
+        if cheats.is_own(self.file):
+            rows.append(Row("action", "Delete this cheat file", ok=self.ask_delete))
+        rows.append(Row("action", "Add a cheat file from USB", ok=self.add_from_usb))
+        return rows
+
+    def file_rows(self):
         h, g = self.home, self.game
         rows = []
-        if not self.index["games"]:
+        if not self.index["games"] and not self.files:
             rows.append(Row("action", "Update the cheat list", ok=lambda: update_cheat_list(h, self.load_list)))
             rows.append(Row("info", "The cheat list is not downloaded yet. It needs the internet."))
             return rows
@@ -3809,10 +3878,11 @@ class CheatGame(RowList):
                                         "with the version they were made for."))
             rows.append(Row("action", "Update the cheat list", ok=lambda: update_cheat_list(h, self.load_list)))
             return rows
+        current = next((f for f in self.files if f["file"] == self.file), self.files[0])
         if len(self.files) > 1:
-            current = next(f for f in self.files if f["file"] == self.file)
-            rows.append(Row("choice", "Cheat file", f"{current['format']}  ·  "
-                            f"{current['file'].rsplit('_', 1)[-1].split('.')[0]}", ok=self.pick_file))
+            rows.append(Row("choice", "Cheat file", self.file_label(current), ok=self.pick_file))
+        elif current["format"] == "USB":
+            rows.append(Row("info", "Cheat file", self.file_label(current)))
         if self.loading:
             rows.append(Row("info", "Downloading the cheats…"))
             return rows
