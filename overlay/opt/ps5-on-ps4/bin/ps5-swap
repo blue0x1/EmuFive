@@ -1,21 +1,26 @@
 #!/bin/sh
 # Copyright (C) 2026 Chokri Hammedi (blue0x1) <https://github.com/blue0x1>
-# Swap space for games (ps5-swap.service): a 4 GB swap file on the system disk.
+# Swap space for games (ps5-swap.service): a swap file on the system disk, 4 GB, or 3 or 2 GB on a
+# small disk.
 # Linux on the PS4 has about 6 GB of memory and a big game can use all of it;
 # without swap the PS4 then freezes for minutes. With swap a game slows down
 # instead, and ps5-launch closes it before memory and swap run out.
-# Made once, when there is room: the system disk keeps at least 4 GB free.
+# Made once, when there is room: the system disk keeps at least 1.5 GB free.
 set -u
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 SWAP=/var/lib/ps5-on-ps4/swapfile
-SIZE_MB=4096
-KEEP_FREE_MB=4096
+SIZES_MB="4096 3072 2048"
+KEEP_FREE_MB=1536
 
 log() { echo "ps5-swap: $*"; }
 
 if [ ! -f "$SWAP" ]; then
     free_mb=$(df -Pm /var/lib | awk 'NR == 2 { print $4 }')
-    if [ "${free_mb:-0}" -lt $((SIZE_MB + KEEP_FREE_MB)) ]; then
+    SIZE_MB=0
+    for size in $SIZES_MB; do
+        if [ "${free_mb:-0}" -ge $((size + KEEP_FREE_MB)) ]; then SIZE_MB=$size; break; fi
+    done
+    if [ "$SIZE_MB" = 0 ]; then
         log "not enough room on the system disk (${free_mb:-0} MB free); no swap"
         exit 0
     fi
