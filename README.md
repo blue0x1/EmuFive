@@ -158,7 +158,7 @@ This project contains no PS5 system software and no games. Use only games you ow
 | Mouse P.I. for Hire | PS4 Pro | 1.0.12 | Runs, 4–22 FPS with stutters and crackling sound |
 | Anger Foot | PS4 Pro | 1.0.12 | Runs, about 4 FPS |
 | Another Crab's Treasure | PS4 Pro | 1.0.15 | Runs, 12–17 FPS; graphics artifacts stay on screen |
-| Dispatch | PS4 Pro | 1.0.15 | Runs, about 35 FPS (45 in the menu), no sound; drops to 11 FPS in fights, then runs out of memory |
+| Dispatch | PS4 Pro | 1.0.19 | Runs, about 37 FPS with GPU-shared memory off and the TV set to 1080p; runs out of memory after about 5 minutes |
 | SteamWorld Build | PS4 Slim | 1.0.15 | Runs, 6–10 FPS; the first start takes about 40 min, later ones about 17 min with Keep compiled shaders |
 | Bendy: Lone Wolf | PS4 Pro | 1.0.17 | Runs, about 21 FPS; some areas are white |
 | Poppy Playtime: Chapter 1 | PS4 Pro | 1.0.17 | Playable to the end, 15–20 FPS with the speed settings on |
