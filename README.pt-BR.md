@@ -187,11 +187,13 @@ Testou um jogo? Abra uma [issue](https://github.com/blue0x1/EmuFive/issues) com 
 <a id="changelog"></a>
 ## Registro de alterações
 
-### 1.0.19 (2026-12-26)
+### 1.0.20 (2026-12-29)
 
-- **Seus próprios arquivos de trapaças.** Crie uma pasta `PS5-cheats` na unidade USB, coloque nela arquivos `.json`, `.shn` ou `.mc4` e abra Trapaças, o jogo, **Adicionar um arquivo de trapaças do USB**. O gerenciador de trapaças fica em Configurações > Jogos.
-- **Trapaças mais seguras.** Jogos com trapaças rodam isolados: uma trapaça não pode executar comandos, usar a internet nem ler seus arquivos. O jogo online fica desligado enquanto as trapaças do jogo estão ligadas. Uma trapaça ruim ainda pode travar o jogo dela ou estragar os saves dele, então adicione só arquivos de pessoas em quem você confia.
-- **Nitidez da imagem para todos os jogos** (nas configurações do jogo): 60%, 80% ou 100% da imagem 3D nos jogos Unreal, 1080p ou 4K nos outros. Menor roda mais rápido e usa menos memória. Conte para nós como ficou nos seus jogos.
+- **Jogos com trapaças iniciam melhor.** Agora eles têm uma rede vazia própria em vez de nenhuma, o que deve corrigir o fechamento de It Takes Two ao iniciar (ainda não confirmado). As trapaças continuam sem acesso à internet ou à sua rede doméstica, e o jogo online segue desligado com trapaças.
+- **As trapaças só são usadas onde se encaixam.** Se um arquivo não corresponde ao jogo, ele inicia sem o arquivo e uma mensagem avisa. Isso deve corrigir a falha ao iniciar Choo-Choo Charles.
+- **Arquivo de troca em discos de sistema pequenos.** Neles, jogos grandes ficavam sem memória após alguns minutos. Agora ele tem 4, 3 ou 2 GB, conforme o espaço, e uma mensagem avisa se não houver lugar.
+- **Excluir shaders compilados** de um só jogo: selecione-o e pressione OPTIONS. A exportação de shaders para USB agora inclui jogos usados com trapaças.
+- **Controle:** o emulador não fecha mais quando o controle é reatribuído com um botão pressionado.
 
 Para atualizar a partir da 1.0.3 ou anterior, inicie a atualização uma vez à mão, pois a atualização de software antiga não consegue: ative o SSH nas Configurações, conecte com `ssh ps5@<endereço do PS4>` (senha `ps5`, se não a mudou) e execute
 
@@ -199,7 +201,7 @@ Para atualizar a partir da 1.0.3 ou anterior, inicie a atualização uma vez à 
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Ela instala todas as atualizações que faltam (a partir da 1.0.0 ou 1.0.1 isso inclui os pacotes do navegador da 1.0.2, cerca de 110 MB); depois reinicie pela tela inicial. A partir da 1.0.4, a atualização de software nas Configurações funciona. Instalações novas usam o `ps5-ps4-rootfs.tar.xz` da versão 1.0.19.
+Ela instala todas as atualizações que faltam (a partir da 1.0.0 ou 1.0.1 isso inclui os pacotes do navegador da 1.0.2, cerca de 110 MB); depois reinicie pela tela inicial. A partir da 1.0.4, a atualização de software nas Configurações funciona. Instalações novas usam o `ps5-ps4-rootfs.tar.xz` da versão 1.0.20.
 
 ## Estrutura do projeto
 

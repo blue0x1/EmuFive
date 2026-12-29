@@ -216,11 +216,13 @@ Tested a game? Open an [issue](https://github.com/blue0x1/EmuFive/issues) with t
 
 ## Changelog
 
-### 1.0.19 (2026-12-26)
+### 1.0.20 (2026-12-29)
 
-- **Your own cheat files.** Make a folder `PS5-cheats` on the USB drive, put `.json`, `.shn` or `.mc4` files in it, then open Cheats, the game, **Add a cheat file from USB**. The cheat manager is in Settings > Games.
-- **Safer cheats.** Games with cheats run locked in: a cheat can't run commands, use the internet or read your files. Online play is off for a game while its cheats are on. A bad cheat can still crash its game or spoil that game's saves, so only add files from people you trust.
-- **Picture sharpness for every game** (in the game's settings): 60%, 80% or 100% of the 3D picture in Unreal games, 1080p or 4K in the others. Lower runs faster and needs less memory. Please report how it goes in your games.
+- **Games with cheats start more reliably.** They now get an empty network of their own instead of none at all, which should fix It Takes Two closing at the start (not confirmed yet). Cheats still can't reach the internet or your home network, and online play stays off while cheats are on.
+- **Cheats are only used where they fit.** If a cheat file doesn't match the game, the game starts without it and a message tells you. This should fix the crash at the start of Choo-Choo Charles.
+- **Swap file on small system disks.** Big games ran out of memory there after a few minutes. It is now 4, 3 or 2 GB, whatever fits, and a message tells you if there is no room.
+- **Delete compiled shaders** for one game: select it, press OPTIONS. Exporting shaders to USB now includes games that ran with cheats.
+- **Controller:** the emulator no longer closes when the controller is reassigned while a button is held.
 
 To update from 1.0.3 or earlier, start the update once by hand, since the old Software update cannot: turn on SSH in Settings, connect with `ssh ps5@<PS4 address>` (password `ps5` unless you changed it) and run
 
@@ -228,7 +230,7 @@ To update from 1.0.3 or earlier, start the update once by hand, since the old So
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-It installs every update you are missing (from 1.0.0 or 1.0.1 that includes 1.0.2's browser packages, about 110 MB), then restart from the home screen. From 1.0.4 on, Software update in Settings works. New installs use the `ps5-ps4-rootfs.tar.xz` of the 1.0.19 release.
+It installs every update you are missing (from 1.0.0 or 1.0.1 that includes 1.0.2's browser packages, about 110 MB), then restart from the home screen. From 1.0.4 on, Software update in Settings works. New installs use the `ps5-ps4-rootfs.tar.xz` of the 1.0.20 release.
 
 ## Project layout
 

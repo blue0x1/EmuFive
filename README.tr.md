@@ -187,11 +187,13 @@ Bir oyun mu denediniz? Oyunu, oyun kimliğini, konsol modelinizi, EmuFive sürü
 <a id="changelog"></a>
 ## Değişiklik günlüğü
 
-### 1.0.19 (2026-12-26)
+### 1.0.20 (2026-12-29)
 
-- **Kendi hile dosyalarınız.** USB sürücüsünde `PS5-cheats` klasörü oluşturun, içine `.json`, `.shn` veya `.mc4` dosyaları koyun, sonra Hileler'i, oyunu ve **USB'den hile dosyası ekle**'yi açın. Hile yöneticisi Ayarlar > Oyunlar'dadır.
-- **Daha güvenli hileler.** Hileli oyunlar kilitli bir alanda çalışır: hile komut çalıştıramaz, interneti kullanamaz, dosyalarınızı okuyamaz. Oyunun hileleri açıkken çevrim içi oyun kapalıdır. Kötü bir hile yine de oyununu çökertebilir veya o oyunun kayıtlarını bozabilir; yalnızca güvendiğiniz kişilerin dosyalarını ekleyin.
-- **Her oyun için Görüntü keskinliği** (oyunun ayarlarında): Unreal oyunlarında 3D görüntünün %60, %80 veya %100'ü, diğerlerinde 1080p veya 4K. Düşük değer daha hızlıdır ve daha az bellek ister. Oyunlarınızda nasıl çalıştığını lütfen bildirin.
+- **Hileli oyunlar daha sorunsuz başlıyor.** Artık hiç ağ olmaması yerine kendilerine ait boş bir ağları var. Bu, It Takes Two'nun başlangıçta kapanmasını düzeltmeli (henüz doğrulanmadı). Hileler yine internete veya ev ağınıza ulaşamaz ve hileler açıkken çevrimiçi oyun kapalı kalır.
+- **Hileler yalnızca uydukları yerde kullanılır.** Bir hile dosyası oyuna uymuyorsa oyun onsuz başlar ve bir mesaj bunu bildirir. Bu, Choo-Choo Charles'ın başlangıçtaki çökmesini düzeltmeli.
+- **Küçük sistem disklerinde de takas dosyası.** Büyük oyunların belleği orada birkaç dakika sonra bitiyordu. Artık yere göre 4, 3 veya 2 GB'tır ve yer yoksa bir mesaj çıkar.
+- Tek bir oyun için **Derlenmiş gölgelendiricileri sil**: oyunu seçin ve OPTIONS'a basın. USB'ye aktarma artık hilelerle çalışan oyunları da içerir.
+- **Oyun kolu:** bir tuş basılıyken oyun kolu yeniden atandığında öykünücü artık kapanmaz.
 
 1.0.3 veya önceki bir sürümden güncellemek için, eski yazılım güncellemesi bunu yapamadığından güncellemeyi bir kez elle başlatın: Ayarlar'da SSH'yi açın, `ssh ps5@<PS4 adresi>` ile bağlanın (değiştirmediyseniz parola `ps5`) ve çalıştırın:
 
@@ -199,7 +201,7 @@ Bir oyun mu denediniz? Oyunu, oyun kimliğini, konsol modelinizi, EmuFive sürü
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Eksik tüm güncellemeleri kurar (1.0.0 veya 1.0.1'den buna 1.0.2'nin yaklaşık 110 MB'lık tarayıcı paketleri dahildir); ardından ana ekrandan yeniden başlatın. 1.0.4'ten itibaren Ayarlar'daki yazılım güncellemesi çalışır. Yeni kurulumlar 1.0.19 sürümündeki `ps5-ps4-rootfs.tar.xz` dosyasını kullanır.
+Eksik tüm güncellemeleri kurar (1.0.0 veya 1.0.1'den buna 1.0.2'nin yaklaşık 110 MB'lık tarayıcı paketleri dahildir); ardından ana ekrandan yeniden başlatın. 1.0.4'ten itibaren Ayarlar'daki yazılım güncellemesi çalışır. Yeni kurulumlar 1.0.20 sürümündeki `ps5-ps4-rootfs.tar.xz` dosyasını kullanır.
 
 ## Proje yapısı
 

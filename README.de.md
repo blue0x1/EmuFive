@@ -187,11 +187,13 @@ Ein Spiel getestet? Eröffne ein [Issue](https://github.com/blue0x1/EmuFive/issu
 <a id="changelog"></a>
 ## Änderungsprotokoll
 
-### 1.0.19 (2026-12-26)
+### 1.0.20 (2026-12-29)
 
-- **Eigene Cheat-Dateien.** Lege auf dem USB-Laufwerk einen Ordner `PS5-cheats` an, kopiere `.json`-, `.shn`- oder `.mc4`-Dateien hinein und öffne dann Cheats, das Spiel, **Cheat-Datei von USB hinzufügen**. Der Cheat-Manager ist unter Einstellungen > Spiele.
-- **Sicherere Cheats.** Spiele mit Cheats laufen abgeschottet: Ein Cheat kann keine Befehle ausführen, nicht ins Internet und deine Dateien nicht lesen. Online-Spiel ist aus, solange die Cheats des Spiels an sind. Ein schlechter Cheat kann sein Spiel weiterhin abstürzen lassen oder dessen Spielstände beschädigen, also füge nur Dateien von Leuten hinzu, denen du vertraust.
-- **Bildschärfe für jedes Spiel** (in den Einstellungen des Spiels): 60 %, 80 % oder 100 % des 3D-Bildes in Unreal-Spielen, 1080p oder 4K in den anderen. Weniger läuft schneller und braucht weniger Speicher. Bitte berichtet, wie es in euren Spielen läuft.
+- **Spiele mit Cheats starten zuverlässiger.** Sie bekommen jetzt ein eigenes leeres Netzwerk statt gar keins. Das sollte beheben, dass sich It Takes Two beim Start schließt (noch nicht bestätigt). Cheats erreichen weiterhin weder das Internet noch dein Heimnetz, und Online-Spiel bleibt mit Cheats aus.
+- **Cheats werden nur benutzt, wo sie passen.** Passt eine Cheat-Datei nicht zum Spiel, startet es ohne sie und eine Meldung sagt es dir. Das sollte den Absturz beim Start von Choo-Choo Charles beheben.
+- **Auslagerungsdatei auch auf kleinen Systemdisks.** Großen Spielen ging dort nach einigen Minuten der Speicher aus. Sie ist jetzt 4, 3 oder 2 GB groß, je nach Platz, und eine Meldung erscheint, wenn kein Platz ist.
+- **Kompilierte Shader löschen** für ein einzelnes Spiel: Spiel auswählen, OPTIONS drücken. Der Shader-Export auf USB enthält jetzt auch Spiele, die mit Cheats liefen.
+- **Controller:** Der Emulator schließt sich nicht mehr, wenn der Controller neu zugewiesen wird, während eine Taste gedrückt ist.
 
 Um von 1.0.3 oder älter zu aktualisieren, starte das Update einmal von Hand, da die alte Softwareaktualisierung es nicht kann: SSH in den Einstellungen einschalten, mit `ssh ps5@<Adresse der PS4>` verbinden (Passwort `ps5`, falls nicht geändert) und ausführen:
 
@@ -199,7 +201,7 @@ Um von 1.0.3 oder älter zu aktualisieren, starte das Update einmal von Hand, da
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Es installiert alle fehlenden Updates (von 1.0.0 oder 1.0.1 aus gehören die Browser-Pakete von 1.0.2 dazu, etwa 110 MB); danach über den Startbildschirm neu starten. Ab 1.0.4 funktioniert die Softwareaktualisierung in den Einstellungen. Neuinstallationen verwenden die `ps5-ps4-rootfs.tar.xz` der Version 1.0.19.
+Es installiert alle fehlenden Updates (von 1.0.0 oder 1.0.1 aus gehören die Browser-Pakete von 1.0.2 dazu, etwa 110 MB); danach über den Startbildschirm neu starten. Ab 1.0.4 funktioniert die Softwareaktualisierung in den Einstellungen. Neuinstallationen verwenden die `ps5-ps4-rootfs.tar.xz` der Version 1.0.20.
 
 ## Projektaufbau
 

@@ -187,11 +187,13 @@ Este proyecto no contiene software de sistema de PS5 ni juegos. Usa solo juegos 
 <a id="changelog"></a>
 ## Registro de cambios
 
-### 1.0.19 (2026-12-26)
+### 1.0.20 (2026-12-29)
 
-- **Tus propios archivos de trucos.** Crea una carpeta `PS5-cheats` en la unidad USB, pon en ella archivos `.json`, `.shn` o `.mc4` y abre Trucos, el juego, **Añadir un archivo de trucos desde USB**. El gestor de trucos está en Ajustes > Juegos.
-- **Trucos más seguros.** Los juegos con trucos funcionan aislados: un truco no puede ejecutar comandos, usar Internet ni leer tus archivos. El juego en línea se desactiva mientras los trucos del juego están activados. Un truco malo aún puede cerrar su juego o dañar sus partidas guardadas, así que añade solo archivos de personas de confianza.
-- **Nitidez de la imagen para todos los juegos** (en los ajustes del juego): 60 %, 80 % o 100 % de la imagen 3D en los juegos Unreal, 1080p o 4K en los demás. Menos va más rápido y necesita menos memoria. Cuéntanos cómo va en tus juegos.
+- **Los juegos con trucos arrancan mejor.** Ahora tienen su propia red vacía en lugar de ninguna, lo que debería corregir que It Takes Two se cierre al empezar (aún sin confirmar). Los trucos siguen sin poder llegar a Internet ni a tu red doméstica, y el juego en línea sigue desactivado con trucos.
+- **Los trucos solo se usan donde encajan.** Si un archivo no corresponde al juego, este arranca sin él y un mensaje te avisa. Esto debería corregir el cierre al inicio de Choo-Choo Charles.
+- **Archivo de intercambio en discos de sistema pequeños.** Allí los juegos grandes se quedaban sin memoria a los pocos minutos. Ahora es de 4, 3 o 2 GB, según el espacio, y un mensaje avisa si no hay sitio.
+- **Eliminar shaders compilados** de un solo juego: selecciónalo y pulsa OPTIONS. La exportación de shaders a USB incluye ahora los juegos usados con trucos.
+- **Mando:** el emulador ya no se cierra cuando el mando se reasigna con un botón pulsado.
 
 Para actualizar desde la 1.0.3 o anteriores, inicia la actualización una vez a mano, porque la actualización de software antigua no puede: activa SSH en Ajustes, conéctate con `ssh ps5@<dirección de la PS4>` (contraseña `ps5` si no la cambiaste) y ejecuta
 
@@ -199,7 +201,7 @@ Para actualizar desde la 1.0.3 o anteriores, inicia la actualización una vez a 
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Instala todas las actualizaciones que faltan (desde la 1.0.0 o la 1.0.1 eso incluye los paquetes del navegador de la 1.0.2, unos 110 MB); después reinicia desde la pantalla de inicio. Desde la 1.0.4, la actualización de software en Ajustes funciona. Las instalaciones nuevas usan el `ps5-ps4-rootfs.tar.xz` de la versión 1.0.19.
+Instala todas las actualizaciones que faltan (desde la 1.0.0 o la 1.0.1 eso incluye los paquetes del navegador de la 1.0.2, unos 110 MB); después reinicia desde la pantalla de inicio. Desde la 1.0.4, la actualización de software en Ajustes funciona. Las instalaciones nuevas usan el `ps5-ps4-rootfs.tar.xz` de la versión 1.0.20.
 
 ## Estructura del proyecto
 

@@ -187,11 +187,13 @@ Vous avez testé un jeu ? Ouvrez une [issue](https://github.com/blue0x1/EmuFive/
 <a id="changelog"></a>
 ## Journal des modifications
 
-### 1.0.19 (2026-12-26)
+### 1.0.20 (2026-12-29)
 
-- **Vos propres fichiers de triche.** Créez un dossier `PS5-cheats` sur la clé USB, mettez-y des fichiers `.json`, `.shn` ou `.mc4`, puis ouvrez Triches, le jeu, **Ajouter un fichier de triche depuis l'USB**. Le gestionnaire de triches est dans Paramètres > Jeux.
-- **Des triches plus sûres.** Les jeux avec des triches tournent isolés : une triche ne peut pas lancer de commandes, utiliser Internet ni lire vos fichiers. Le jeu en ligne est coupé tant que les triches du jeu sont activées. Une mauvaise triche peut encore faire planter son jeu ou abîmer ses sauvegardes : n'ajoutez que des fichiers de personnes de confiance.
-- **Netteté de l'image pour tous les jeux** (dans les réglages du jeu) : 60 %, 80 % ou 100 % de l'image 3D dans les jeux Unreal, 1080p ou 4K dans les autres. Plus bas, c'est plus rapide et demande moins de mémoire. Dites-nous ce que ça donne dans vos jeux.
+- **Les jeux avec triche démarrent mieux.** Ils ont maintenant leur propre réseau vide au lieu d'aucun réseau, ce qui devrait corriger la fermeture de It Takes Two au démarrage (pas encore confirmé). Les codes ne peuvent toujours pas atteindre Internet ni votre réseau local, et le jeu en ligne reste désactivé avec la triche.
+- **Les codes de triche ne sont utilisés que là où ils correspondent.** Si un fichier ne correspond pas au jeu, celui-ci démarre sans et un message vous le dit. Cela devrait corriger le plantage au démarrage de Choo-Choo Charles.
+- **Fichier d'échange sur les petits disques système.** Les gros jeux y manquaient de mémoire après quelques minutes. Il fait maintenant 4, 3 ou 2 Go selon la place, et un message prévient s'il n'y a pas de place.
+- **Supprimer les shaders compilés** d'un seul jeu : sélectionnez-le et appuyez sur OPTIONS. L'export des shaders sur USB inclut maintenant les jeux lancés avec triche.
+- **Manette :** l'émulateur ne se ferme plus quand la manette est réattribuée pendant qu'un bouton est maintenu.
 
 Pour mettre à jour depuis la 1.0.3 ou avant, lancez la mise à jour une fois à la main, car l'ancienne mise à jour du logiciel n'y arrive pas : activez SSH dans les Paramètres, connectez-vous avec `ssh ps5@<adresse de la PS4>` (mot de passe `ps5` si vous ne l'avez pas changé) et lancez
 
@@ -199,7 +201,7 @@ Pour mettre à jour depuis la 1.0.3 ou avant, lancez la mise à jour une fois à
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Elle installe toutes les mises à jour manquantes (depuis la 1.0.0 ou la 1.0.1, cela inclut les paquets du navigateur de la 1.0.2, environ 110 Mo), puis redémarrez depuis l'écran d'accueil. À partir de la 1.0.4, la mise à jour du logiciel dans les Paramètres fonctionne. Les nouvelles installations utilisent le `ps5-ps4-rootfs.tar.xz` de la version 1.0.19.
+Elle installe toutes les mises à jour manquantes (depuis la 1.0.0 ou la 1.0.1, cela inclut les paquets du navigateur de la 1.0.2, environ 110 Mo), puis redémarrez depuis l'écran d'accueil. À partir de la 1.0.4, la mise à jour du logiciel dans les Paramètres fonctionne. Les nouvelles installations utilisent le `ps5-ps4-rootfs.tar.xz` de la version 1.0.20.
 
 ## Organisation du projet
 
