@@ -47,7 +47,7 @@ FOUND = {
     "r.DynamicRes.OperationMode": ("i", 0, 0, 2),
 }
 CACHE = os.path.expanduser("~/.cache/ps5-on-ps4/unreal")
-CACHE_VERSION = 1       # A new number when find() changes.
+CACHE_VERSION = 2       # A new number when find() changes.
 # 0: the game's own settings (nothing is written). A game in GAMES draws for 1080p; the others may
 # draw for 4K, so they have smaller sizes too.
 CHOICES = [(0, "The game's own"), (60, "60%  ·  Fastest"), (80, "80%  ·  Sharper"), (100, "100%  ·  Sharpest")]
@@ -83,6 +83,7 @@ def _segments(data):
 
 _NAME = re.compile(rb"\x48\x8d\x35")                                        # lea rsi, name
 _CALL = re.compile(rb"\xff(?:\x50[\x00-\x7f]|\x90)")                         # call [rax + n]
+_DIRECT_CALL = re.compile(rb"\xe8[\s\S]{3}[\x00\xff]")                      # call maker
 _OBJECT = re.compile(rb"(?:\x48\x8d[\x1d\x3d]|\x4c\x8d[\x25\x2d\x35\x3d])")  # lea reg, object
 _FLOAT = re.compile(rb"\xc5[\xf8\xfa](?:\x10|\x28|\x57)")                   # xmm0 = the first value
 
@@ -102,7 +103,7 @@ def find(data):
                     names[address + at + 2 - place] = name
         if name == "r.ScreenPercentage" and not names:
             return {}
-    found = {}
+    found, direct = {}, {}
     for place, address, size, _, flags in segments:
         if not flags & 1:
             continue
@@ -112,6 +113,10 @@ def find(data):
             if name is None:
                 continue
             code = data[at + 7:at + 80]
+            target = _made_directly(data, at, code, address - place)
+            if target is not None:
+                if any(start <= target <= start + memory - 24 for _, start, _, memory, bits in segments if bits & 2):
+                    direct.setdefault(name, set()).add(target)
             call = _CALL.search(code)
             if not call or call.group() == b"\xff\x90":
                 continue        # Looks the setting up, does not make it.
@@ -124,7 +129,25 @@ def find(data):
                       + int.from_bytes(code[load.end():load.end() + 4], "little", signed=True))
             if any(start <= target <= start + memory - 24 for _, start, _, memory, bits in segments if bits & 2):
                 found.setdefault(name, set()).add(target)
-    return {name: places.pop() for name, places in found.items() if len(places) == 1}
+    return {name: places.pop() for name, places in (found or direct).items() if len(places) == 1}
+
+
+def _made_directly(data, at, code, shift):
+    """The object of "lea rdi, object" next to "lea rsi, name" at `at`, when a call of a function
+    in eboot.bin itself follows: how Unreal Engine 4 can make a setting (the maker not inlined)."""
+    call = _DIRECT_CALL.search(code)
+    if not call:
+        return None
+    before = data[max(0, at - 32):at]
+    place = before.rfind(b"\x48\x8d\x3d")
+    if 0 <= place <= len(before) - 7:
+        end, value = at - len(before) + place + 7, before[place + 3:place + 7]
+    else:
+        place = code.find(b"\x48\x8d\x3d", 0, call.start())
+        if place < 0 or place + 7 > call.start():
+            return None
+        end, value = at + 7 + place + 7, code[place + 3:place + 7]
+    return shift + end + int.from_bytes(value, "little", signed=True)
 
 
 def _is_unreal(names, inside):
@@ -237,7 +260,8 @@ def keep(pid, table, choice, stop):
                 if change not in logged:        # A game that sets it back would fill the log.
                     logged.add(change)
                     print("ps5-launch: %s: %g -> %g" % change, flush=True)
-            if right != told and (right == len(table) or time.monotonic() - started > 60):
+            # (None right after some were: the game is closing.)
+            if right != told and (right or told is None) and (right == len(table) or time.monotonic() - started > 60):
                 told = right
                 print(f"ps5-launch: picture sharpness {sharpness}%: {right} of {len(table)} settings are set", flush=True)
         busy = sharpness and right < len(table) and time.monotonic() - started < 300

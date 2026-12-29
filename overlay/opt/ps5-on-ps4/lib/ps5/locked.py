@@ -7,7 +7,8 @@ cheat's bytes can rule that out (code can make other code), so the game itself i
   - no programs to run (no shell, no sudo), no way to start another process, no rights to gain,
   - none of the user's files but this game (read only) and its own saves and trophies; its shader
     caches are its own too (CACHES), as another game, not locked, would read shared ones,
-  - no internet and no local network (sockets only to the screen and the sound),
+  - no internet and no local network: its network is an empty one of its own (games may open
+    connections, some crash when they can't, but none leads out),
   - no way to other programs: it does not see them, and the system's message buses are not there,
   - of the devices only the graphics and the controllers: no keyboard, no drive.
 The screen and the sound are programs outside, so ps5-session turns off what could start a command
@@ -42,7 +43,8 @@ _ETC = ("ld.so.cache", "ld.so.conf", "ld.so.conf.d", "localtime", "timezone", "f
 # System calls ---------------------------------------------------------------------------------
 
 _ALLOW, _KILL, _ERRNO = 0x7fff0000, 0x80000000, 0x00050000
-_AF_UNIX, _AF_NETLINK = 1, 16       # The screen and the sound; controllers being connected.
+# The screen and the sound; the game's own, empty network; controllers being connected.
+_SOCKETS = (1, 2, 10, 16)           # AF_UNIX, AF_INET, AF_INET6, AF_NETLINK
 _NEW_NAMESPACES = 0x7e020080        # clone() flags that make namespaces (new "users" with more rights).
 _THREAD = 0x00010000                # clone() for a thread, not a new process.
 _DENIED = {
@@ -83,10 +85,10 @@ def seccomp_filter():
     add(answer, no)
     add(answer, _ALLOW)
     for number in (41, 53):                         # socket, socketpair
-        add(equal, number, 0, 5)
+        add(equal, number, 0, len(_SOCKETS) + 3)
         add(load, 16)
-        add(equal, _AF_UNIX, 2, 0)
-        add(equal, _AF_NETLINK, 1, 0)
+        for i, family in enumerate(_SOCKETS):
+            add(equal, family, len(_SOCKETS) - i, 0)
         add(answer, _ERRNO | errno.EAFNOSUPPORT)
         add(answer, _ALLOW)
     add(equal, 16, 0, 5)                            # ioctl: nothing typed into a terminal.
@@ -208,7 +210,7 @@ def box(game, work, read=(), write=(), environment=None):
     environment = os.environ if environment is None else environment
     home = os.path.expanduser("~")
     runtime = environment.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-    args = ["--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try",
+    args = ["--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-net", "--unshare-uts", "--unshare-cgroup-try",
             "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--clearenv"]
     for name, value in environment.items():
         if _ENVIRONMENT.match(name):

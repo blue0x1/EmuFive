@@ -1,0 +1,237 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Subject: [PATCH] pad, np: a missing NP function, the pad calls in the log, a held button on a remap
+
+sceNpUnregisterNpReachabilityStateCallback was missing (It Takes Two calls it).
+
+The normal log shows how a game opens and first reads the controller, for games
+that get no input (TMNT: Shredder's Revenge).
+
+A gamepad that is remapped while a button is held no longer closes the emulator:
+upstream KytyPS5 373dc13b by TheCruZ.
+
+diff --git a/src/graphics/presentation/systemOverlay.cpp b/src/graphics/presentation/systemOverlay.cpp
+index b5359e47..751ce426 100644
+--- a/src/graphics/presentation/systemOverlay.cpp
++++ b/src/graphics/presentation/systemOverlay.cpp
+@@ -744,7 +744,7 @@ bool ProcessSystemOverlayInput(const SDL_Event& event) {
+ 		}
+ 		return true;
+ 	}
+-	if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
++	if (event.type == SDL_EVENT_GAMEPAD_REMOVED || event.type == SDL_EVENT_GAMEPAD_REMAPPED) {
+ 		if (g_input_active && g_input_controller) {
+ 			QueueInput({InputKind::ResetController, g_input_session, 0, 0.0f, 0.0f});
+ 		}
+diff --git a/src/graphics/presentation/window/hostInput.cpp b/src/graphics/presentation/window/hostInput.cpp
+index 6695f6c8..90eeb8a6 100644
+--- a/src/graphics/presentation/window/hostInput.cpp
++++ b/src/graphics/presentation/window/hostInput.cpp
+@@ -728,6 +728,12 @@ void HostInputDisconnectGamepad(int id) {
+ 	HostInputDisconnectGamepadTouchPad(id);
+ }
+ 
++// A new mapping sends no releases for what the old one held; this clears every pad's input.
++void HostInputRemapGamepad(int id) {
++	Controller::ResetInputState();
++	HostInputDisconnectGamepad(id);
++}
++
+ void HostInputInit(SDL_Window* window) {
+ 	GetInputMap();
+ 	g_mouse_window = window;
+diff --git a/src/graphics/presentation/window/hostInput.h b/src/graphics/presentation/window/hostInput.h
+index 00f3d218..a3ef8d1c 100644
+--- a/src/graphics/presentation/window/hostInput.h
++++ b/src/graphics/presentation/window/hostInput.h
+@@ -27,6 +27,7 @@ void               HostInputMouseMotion(float x, float y);
+ void               HostInputPadButton(int id, int sdl_button, bool down);
+ void               HostInputPadTrigger(int id, bool left, int value);
+ void               HostInputDisconnectGamepad(int id);
++void               HostInputRemapGamepad(int id);
+ void               HostInputSetTouchPadMode(bool enabled);
+ void               HostInputToggleTouchPadMode();
+ void               HostInputToggleGamepadTouchPad(int id);
+diff --git a/src/graphics/presentation/window/window.cpp b/src/graphics/presentation/window/window.cpp
+index e54e3acf..d6bb8f2f 100644
+--- a/src/graphics/presentation/window/window.cpp
++++ b/src/graphics/presentation/window/window.cpp
+@@ -317,7 +317,10 @@ static void GameEventFinger([[maybe_unused]] const EventFinger& f) {
+ }
+ 
+ static void GameEventController([[maybe_unused]] const EventController& f) {
+-	EXIT_NOT_IMPLEMENTED(f.remapped);
++	if (f.remapped) {
++		HostInputRemapGamepad(f.id);
++		return;
++	}
+ 
+ #ifdef KYTY_DBG_INPUT
+ 	if (f.added || f.removed) {
+diff --git a/src/libs/controller.cpp b/src/libs/controller.cpp
+index 7cddfa14..4833adb6 100644
+--- a/src/libs/controller.cpp
++++ b/src/libs/controller.cpp
+@@ -1247,6 +1247,28 @@ bool PadInitialized() {
+ 	return g_players[0] != nullptr && g_players[0]->CheckPortHandle(0) != PAD_ERROR_NOT_INITIALIZED;
+ }
+ 
++// How the game asks for the controller, in the normal log: some games get no input, and the reason
++// is in the first calls (which user, type and index, and what was answered).
++static int LogPadCall(const char* name, int user_id, int type, int index, int answer) {
++	static std::atomic<int> lines {0};
++	if (lines.fetch_add(1, std::memory_order_relaxed) < 24) {
++		::printf("Controller: %s user=%d type=%d index=%d -> 0x%08x\n", name, user_id, type, index,
++		         static_cast<unsigned>(answer));
++	}
++	return answer;
++}
++
++// The first reading of each of the first few handles.
++static void LogPadRead(const char* name, int handle, bool connected, int count) {
++	static std::atomic<uint32_t> seen {0};
++	const uint32_t               bit = 1u << (static_cast<uint32_t>(handle) & 31u);
++	if ((seen.load(std::memory_order_relaxed) & bit) == 0 &&
++	    (seen.fetch_or(bit, std::memory_order_relaxed) & bit) == 0) {
++		::printf("Controller: first %s handle=%d connected=%d count=%d\n", name, handle, connected ? 1 : 0,
++		         count);
++	}
++}
++
+ int KYTY_SYSV_ABI PadInit() {
+ 	PRINT_NAME();
+ 	for (int i = 0; i < Config::MAX_PLAYERS; i++) {
+@@ -1274,8 +1296,9 @@ int KYTY_SYSV_ABI PadOpen(int user_id, int type, int index, const void* param) {
+ 		return PadVrPort(user_id, hand, index, true);
+ 	}
+ 	const int player = Config::GetPlayerFromUserId(user_id);
+-	return player >= 0 ? PortForType(player, type)->OpenPort(user_id, type, index)
+-	                   : PAD_ERROR_INVALID_ARG;
++	return LogPadCall("PadOpen", user_id, type, index,
++	                  player >= 0 ? PortForType(player, type)->OpenPort(user_id, type, index)
++	                              : PAD_ERROR_INVALID_ARG);
+ }
+ 
+ // Opens the port of a third-party controller chosen by vendor and product; none is ever connected.
+@@ -1288,7 +1311,7 @@ int KYTY_SYSV_ABI PadOpenExt(int user_id, int type, int index, const void* param
+ 	     "\t param   = 0x%016" PRIx64 "\n",
+ 	     user_id, type, index, reinterpret_cast<uint64_t>(param));
+ 
+-	return PAD_ERROR_DEVICE_NOT_CONNECTED;
++	return LogPadCall("PadOpenExt", user_id, type, index, PAD_ERROR_DEVICE_NOT_CONNECTED);
+ }
+ 
+ int KYTY_SYSV_ABI PadGetHandle(int user_id, int type, int index) {
+@@ -1303,8 +1326,9 @@ int KYTY_SYSV_ABI PadGetHandle(int user_id, int type, int index) {
+ 		return PadVrPort(user_id, hand, index, false);
+ 	}
+ 	const int player = Config::GetPlayerFromUserId(user_id);
+-	return player >= 0 ? PortForType(player, type)->GetPortHandle(user_id, type, index)
+-	                   : PAD_ERROR_NO_HANDLE;
++	return LogPadCall("PadGetHandle", user_id, type, index,
++	                  player >= 0 ? PortForType(player, type)->GetPortHandle(user_id, type, index)
++	                              : PAD_ERROR_NO_HANDLE);
+ }
+ 
+ int KYTY_SYSV_ABI PadClose(int handle) {
+@@ -1416,6 +1440,7 @@ int KYTY_SYSV_ABI PadReadState(int handle, PadData* data) {
+ 	PlayerForHandle(handle)->ReadState(&state, &connected, &connected_count);
+ 
+ 	pad_fill_data(data, state, connected, connected_count);
++	LogPadRead("PadReadState", handle, connected, connected_count);
+ 
+ 	return OK;
+ }
+@@ -1447,6 +1472,7 @@ int KYTY_SYSV_ABI PadRead(int handle, PadData* data, int num) {
+ 		ret_num = 1;
+ 	}
+ 
++	LogPadRead("PadRead", handle, connected, connected_count);
+ 	for (int i = 0; i < ret_num; i++) {
+ 		pad_fill_data(&data[i], states[i], connected, connected_count);
+ 	}
+diff --git a/src/libs/libNet.cpp b/src/libs/libNet.cpp
+index 8b8e8e92..4307e742 100644
+--- a/src/libs/libNet.cpp
++++ b/src/libs/libNet.cpp
+@@ -358,6 +358,7 @@ LIB_DEFINE(InitNet_1_NpManager) {
+ 	LIB_FUNC("GImICnh+boA", NpManager::NpRegisterPlusEventCallback);
+ 	LIB_FUNC("+yqjab2fUJA", NpManager::NpRegisterPremiumEventCallback);
+ 	LIB_FUNC("hw5KNqAAels", NpManager::NpRegisterNpReachabilityStateCallback);
++	LIB_FUNC("cRILAEvn+9M", NpManager::NpUnregisterNpReachabilityStateCallback);
+ 	LIB_FUNC("p-o74CnoNzY", NpManager::NpGetNpId);
+ 	LIB_FUNC("XDncXQIJUSk", NpManager::NpGetOnlineId);
+ 	LIB_FUNC("rbknaUjpqWo", NpManager::NpGetAccountIdA);
+diff --git a/src/libs/network.cpp b/src/libs/network.cpp
+index 5dc353b3..b138e684 100644
+--- a/src/libs/network.cpp
++++ b/src/libs/network.cpp
+@@ -4310,6 +4310,12 @@ int KYTY_SYSV_ABI NpRegisterNpReachabilityStateCallback(void* /*callback*/, void
+ 	return OK;
+ }
+ 
++int KYTY_SYSV_ABI NpUnregisterNpReachabilityStateCallback() {
++	PRINT_NAME();
++
++	return OK;
++}
++
+ int KYTY_SYSV_ABI NpGetNpId(int user_id, NpId* np_id) {
+ 	PRINT_NAME();
+ 
+diff --git a/src/libs/network.h b/src/libs/network.h
+index cf640222..e1d1705a 100644
+--- a/src/libs/network.h
++++ b/src/libs/network.h
+@@ -225,6 +225,7 @@ void KYTY_SYSV_ABI NpRegisterGamePresenceCallback(void* callback, void* userdata
+ int KYTY_SYSV_ABI  NpRegisterPlusEventCallback(void* callback, void* userdata);
+ int KYTY_SYSV_ABI  NpRegisterPremiumEventCallback(void* callback, void* userdata);
+ int KYTY_SYSV_ABI  NpRegisterNpReachabilityStateCallback(void* callback, void* userdata);
++int KYTY_SYSV_ABI  NpUnregisterNpReachabilityStateCallback();
+ int KYTY_SYSV_ABI  NpGetNpId(int user_id, NpId* np_id);
+ int KYTY_SYSV_ABI  NpGetOnlineId(int user_id, NpOnlineId* online_id);
+ int KYTY_SYSV_ABI  NpGetAccountIdA(int user_id, uint64_t* account_id);
+diff --git a/tests/HostInputTests.cpp b/tests/HostInputTests.cpp
+index 4fb8636e..74917584 100644
+--- a/tests/HostInputTests.cpp
++++ b/tests/HostInputTests.cpp
+@@ -93,6 +93,11 @@ void SetTouchPad(int id, int finger, bool down, float x, float y, bool click) {
+ 	}
+ }
+ void SetRightStick(int, int, int) {}
++void ResetInputState() {
++	guest_buttons = 0;
++	guest_stick   = {128, 128};
++	guest_touch   = false;
++}
+ void ToggleGyroEmulation(int) {}
+ void CycleSetting(Setting) {}
+ } // namespace Libs::Controller
+@@ -177,6 +182,20 @@ void TestTriggerLifecycleReset() {
+ 	Check(guest_buttons == PAD_BUTTON_CROSS, "shutdown retained a previous trigger press");
+ }
+ 
++void TestRemapReleasesHeldInput() {
++	Inputs inputs;
++	physical_stick = {SDL_JOYSTICK_AXIS_MIN, SDL_JOYSTICK_AXIS_MAX};
++	HostInputPadTrigger(1, true, 255);
++	HostInputToggleGamepadTouchPad(1);
++	Check(HostInputGamepadDrawButton(1, true) && guest_touch, "gamepad drawing did not start");
++	HostInputRemapGamepad(1);
++	Check(guest_buttons == 0 && !guest_touch && guest_stick == std::array {0, 255} &&
++	          !HostInputGamepadAxis(1, true, 127),
++	      "remap did not release held input or restore the current stick");
++	HostInputPadTrigger(1, true, 255);
++	Check(guest_buttons == PAD_BUTTON_CROSS, "remap retained a previous trigger press");
++}
++
+ // Runs one window loop iteration at time_ms and returns its event wait.
+ Sint32 WaitAt(Uint64 time_ms) {
+ 	now = time_ms;
+@@ -265,6 +284,7 @@ int main() {
+ 	TestKeyboardSwitchesFromGamepadTouchPad();
+ 	TestIndependentTriggerEdges();
+ 	TestTriggerLifecycleReset();
++	TestRemapReleasesHeldInput();
+ 	TestTouchPadSwipes();
+ 	TestDisabledMappingTabs();
+ 	Config::Shutdown();

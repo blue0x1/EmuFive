@@ -24,6 +24,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
@@ -147,6 +148,47 @@ def kyty_options(settings, games, game, profile):
     return args + games.options(game.key, settings)
 
 
+def notify(title, text):
+    try:
+        subprocess.Popen([sys.executable, NOTIFY, title, text, "--seconds", "6"], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def tell_unused_cheats(child):
+    """KytyPS5 only uses cheats where they surely belong in the game's code. Says so when it found
+    no such place in the first minute."""
+    for _ in range(60):
+        time.sleep(1)
+        if child.poll() is not None:
+            return
+    try:
+        with open(system.GAME_LOG, encoding="utf-8", errors="replace") as f:
+            text = f.read(4 * 1024 * 1024)
+    except OSError:
+        return
+    if "Game cheat: waiting" in text and "Successfully applied cheat" not in text:
+        print("ps5-launch: the cheats don't fit this game and are not used", flush=True)
+        notify("Cheats are off", "The cheats don't fit this game, so it starts without them.")
+
+
+def tell_no_swap():
+    """Once per start of the PS4: without a swap file (ps5-swap found no room) big games are closed."""
+    told = os.path.join(system.RUNTIME, "ps5-no-swap-told")
+    try:
+        with open("/proc/swaps", encoding="ascii") as f:
+            if len(f.readlines()) > 1 or os.path.exists(told):
+                return
+        with open(told, "w", encoding="ascii"):
+            pass
+    except OSError:
+        return
+    print("ps5-launch: there is no swap file", flush=True)
+    notify("No room for the swap file", "Big games may run out of memory. Free some space on the EmuFive disk, then "
+                                        "restart the PS4.")
+
+
 def cheat_options(settings, game):
     """--game-patch with the cheats turned on for this game version (cheat manager on)."""
     try:
@@ -161,6 +203,7 @@ def cheat_options(settings, game):
         names = str(error)
     if isinstance(names, str):
         print(f"ps5-launch: cheats not used: {names}", flush=True)
+        notify("Cheats are off", "The cheats don't fit this game, so it starts without them.")
         return []
     if not names:
         return []
@@ -189,11 +232,7 @@ def start_locked(args, settings, games, game, work):
     if with_cheats:
         at = args.index("--game-patch")
         del args[at:at + 2]
-        try:
-            subprocess.Popen([sys.executable, NOTIFY, "Cheats are off", "The game could not be started safely with "
-                              "cheats.", "--seconds", "6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError:
-            pass
+        notify("Cheats are off", "The game could not be started safely with cheats.")
     return None
 
 
@@ -256,11 +295,14 @@ def main():
         pass
     # Before the start: the first pictures must have the right size already (KytyPS5 keeps their memory).
     unreal_settings = unreal.table(game)
+    tell_no_swap()
     started = time.monotonic()
     child = start_locked(args, settings, games, game, work) if settings["cheats"] else None
     is_locked = child is not None
     if child is None:
         child = subprocess.Popen(args)
+    if is_locked and "--game-patch" in args:
+        threading.Thread(target=tell_unused_cheats, args=(child,), daemon=True).start()
     # A stop request for the launcher goes to the game.
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, lambda number, _frame: child.send_signal(number))

@@ -7801,5 +7801,77 @@
     "de": "Fügt dem Startbildschirm eine Cheats-Kachel hinzu, um Cheats für deine Spiele einzuschalten. Cheats können Spielstände und Online-Spiel beschädigen, sichere deine Spielstände also zuerst. Solange dies an ist, laufen Spiele abgeschottet, ein Cheat erreicht nur sein eigenes Spiel.",
     "it": "Aggiunge un riquadro Trucchi alla schermata principale per attivare i trucchi nei tuoi giochi. I trucchi possono rovinare i salvataggi e il gioco online, quindi fai prima un backup. Con questa opzione i giochi girano isolati e un trucco raggiunge solo il suo gioco.",
     "pt": "Adiciona um bloco Trapaças à tela inicial para ativar trapaças nos seus jogos. Trapaças podem estragar jogos salvos e o jogo online, então faça backup dos seus jogos salvos antes. Com isto ligado os jogos rodam isolados e uma trapaça só alcança o próprio jogo."
-  }
+  },
+"Delete compiled shaders": {
+"ar": "حذف المظللات المُجمّعة",
+"fr": "Supprimer les shaders compilés",
+"tr": "Derlenmiş gölgelendiricileri sil",
+"es": "Eliminar shaders compilados",
+"de": "Kompilierte Shader löschen",
+"it": "Elimina gli shader compilati",
+"pt": "Excluir shaders compilados"
+},
+"Deleting compiled shaders…": {
+"ar": "جارٍ حذف المظللات المُجمّعة…",
+"fr": "Suppression des shaders compilés…",
+"tr": "Derlenmiş gölgelendiriciler siliniyor…",
+"es": "Eliminando shaders compilados…",
+"de": "Kompilierte Shader werden gelöscht…",
+"it": "Eliminazione degli shader compilati…",
+"pt": "Excluindo shaders compilados…"
+},
+"Compiled shaders deleted.": {
+"ar": "تم حذف المظللات المُجمّعة.",
+"fr": "Shaders compilés supprimés.",
+"tr": "Derlenmiş gölgelendiriciler silindi.",
+"es": "Shaders compilados eliminados.",
+"de": "Kompilierte Shader gelöscht.",
+"it": "Shader compilati eliminati.",
+"pt": "Shaders compilados excluídos."
+},
+"The shaders could not be deleted: {a}": {
+"ar": "تعذّر حذف المظللات: {a}",
+"fr": "Impossible de supprimer les shaders : {a}",
+"tr": "Gölgelendiriciler silinemedi: {a}",
+"es": "No se pudieron eliminar los shaders: {a}",
+"de": "Die Shader konnten nicht gelöscht werden: {a}",
+"it": "Impossibile eliminare gli shader: {a}",
+"pt": "Não foi possível excluir os shaders: {a}"
+},
+"Delete the compiled shaders of {a}? This frees space. The game makes them again, so it loads slower and stutters more the next time.": {
+"ar": "هل تريد حذف المظللات المُجمّعة للعبة {a}؟ سيوفّر ذلك مساحة. تنشئها اللعبة من جديد، لذلك سيكون تحميلها أبطأ مع تقطّع أكثر في المرة القادمة.",
+"fr": "Supprimer les shaders compilés de {a} ? Cela libère de l'espace. Le jeu les recrée : il se chargera plus lentement et saccadera davantage la prochaine fois.",
+"tr": "{a} oyununun derlenmiş gölgelendiricileri silinsin mi? Bu yer açar. Oyun bunları yeniden oluşturur, bu yüzden bir sonraki sefer daha yavaş yüklenir ve daha çok takılır.",
+"es": "¿Eliminar los shaders compilados de {a}? Esto libera espacio. El juego los vuelve a crear, así que la próxima vez cargará más lento y tendrá más tirones.",
+"de": "Kompilierte Shader von {a} löschen? Das schafft Platz. Das Spiel erstellt sie neu und lädt deshalb beim nächsten Mal langsamer und ruckelt mehr.",
+"it": "Eliminare gli shader compilati di {a}? Questo libera spazio. Il gioco li ricrea, quindi la prossima volta si caricherà più lentamente e avrà più scatti.",
+"pt": "Excluir os shaders compilados de {a}? Isso libera espaço. O jogo os cria de novo, então da próxima vez ele carrega mais devagar e trava mais."
+},
+"No room for the swap file": {
+"ar": "لا توجد مساحة لملف المبادلة",
+"fr": "Pas de place pour le fichier d'échange",
+"tr": "Takas dosyası için yer yok",
+"es": "No hay espacio para el archivo de intercambio",
+"de": "Kein Platz für die Auslagerungsdatei",
+"it": "Spazio insufficiente per il file di swap",
+"pt": "Sem espaço para o arquivo de swap"
+},
+"Big games may run out of memory. Free some space on the EmuFive disk, then restart the PS4.": {
+"ar": "قد تنفد الذاكرة في الألعاب الكبيرة. وفّر مساحة على قرص EmuFive ثم أعد تشغيل PS4.",
+"fr": "Les gros jeux peuvent manquer de mémoire. Libérez de l'espace sur le disque EmuFive, puis redémarrez la PS4.",
+"tr": "Büyük oyunlarda bellek yetmeyebilir. EmuFive diskinde yer açın, ardından PS4'ü yeniden başlatın.",
+"es": "Los juegos grandes pueden quedarse sin memoria. Libera espacio en el disco de EmuFive y reinicia la PS4.",
+"de": "Großen Spielen kann der Speicher ausgehen. Schaffe Platz auf der EmuFive-Festplatte und starte die PS4 neu.",
+"it": "I giochi grandi possono esaurire la memoria. Libera spazio sul disco di EmuFive, poi riavvia la PS4.",
+"pt": "Jogos grandes podem ficar sem memória. Libere espaço no disco do EmuFive e reinicie o PS4."
+},
+"The cheats don't fit this game, so it starts without them.": {
+"ar": "الغش لا يناسب هذه اللعبة، لذلك ستبدأ من دونه.",
+"fr": "Les triches ne correspondent pas à ce jeu : il démarre sans elles.",
+"tr": "Hileler bu oyuna uymuyor, bu yüzden oyun hilesiz başlıyor.",
+"es": "Los trucos no son para este juego, así que se inicia sin ellos.",
+"de": "Die Cheats passen nicht zu diesem Spiel, deshalb startet es ohne sie.",
+"it": "I trucchi non sono adatti a questo gioco, quindi si avvia senza.",
+"pt": "As trapaças não servem para este jogo, então ele começa sem elas."
+}
 }

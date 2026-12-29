@@ -3276,6 +3276,10 @@ class GameMenu(RowList):
             if usb:
                 rows.append(Row("action", "Import compiled shaders from USB", system.size_text(usb),
                                 ok=lambda: self.import_shaders(g)))
+            kept = h.poll.get("kept shaders " + g.title_id, lambda: system.saved_shaders_size(g.title_id), 4.0, 0)
+            if kept:
+                rows.append(Row("action", "Delete compiled shaders", system.size_text(kept),
+                                ok=lambda: self.delete_shaders(g)))
         rows += [Row("toggle", "Favorite", entry.get("favorite", False), ok=lambda: self.flip("favorite")),
                 Row("toggle", "Hide from the home screen", entry.get("hidden", False),
                     ok=lambda: self.flip("hidden")),
@@ -3370,6 +3374,18 @@ class GameMenu(RowList):
         h = self.home
         h.push(Busy(h, "Copying shaders to the USB drive…", lambda: system.export_shaders(g.title_id, g.title)))
         h.poll.forget("shaders " + g.title_id)
+
+    def delete_shaders(self, g):
+        h = self.home
+
+        def go():
+            h.push(Busy(h, "Deleting compiled shaders…", lambda: system.delete_shaders(g.title_id)))
+            h.poll.forget("shaders " + g.title_id)
+            h.poll.forget("kept shaders " + g.title_id)
+
+        h.push(Dialog(h, f"Delete the compiled shaders of {g.title}? This frees space. The game makes them "
+                         "again, so it loads slower and stutters more the next time.",
+                      [("Delete", go), ("Cancel", None)]))
 
     def import_shaders(self, g):
         h = self.home

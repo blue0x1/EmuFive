@@ -16,7 +16,7 @@ import subprocess
 import threading
 import time
 
-from . import store, update, zar
+from . import locked, store, update, zar
 
 USB_MOUNT = "/media/ps5-usb"
 USB_GAMES = USB_MOUNT + "/PS5"
@@ -991,32 +991,70 @@ def backup_saves(auto=False):
 
 SHADERS_SHARE_DIR = USB_MOUNT + "/PS5-shaders"
 SHADER_FILES = (".shaders", ".bin")
+_TITLE_ID = re.compile(r"\A[A-Z]{4}[0-9]{5}\Z")
 
 
 def _shader_files(folder, title_id):
     return [title_id + ext for ext in SHADER_FILES if os.path.isfile(os.path.join(folder, title_id + ext))]
 
 
+def _own_shaders(title_id):
+    """{file name: path} of this game's compiled shaders on the PS4. A game that ran locked in
+    (locked.py) has its own ones; the newest counts."""
+    found = {}
+    for folder in (os.path.join(store.KYTY_WORK, "_PipelineCache"), os.path.join(locked.CACHES, title_id, "pipelines")):
+        for name in _shader_files(folder, title_id):
+            path = os.path.join(folder, name)
+            if name not in found or os.path.getmtime(path) > os.path.getmtime(found[name]):
+                found[name] = path
+    return found
+
+
 def shader_status(title_id):
     """(size of this game's compiled shaders on the PS4, the same on the USB drive), in bytes."""
-    def size(folder):
-        return sum(os.path.getsize(os.path.join(folder, n)) for n in _shader_files(folder, title_id))
-    return (size(os.path.join(store.KYTY_WORK, "_PipelineCache")) if title_id else 0,
-            size(os.path.join(SHADERS_SHARE_DIR, title_id)) if title_id and mounted(USB_MOUNT) else 0)
+    share = os.path.join(SHADERS_SHARE_DIR, title_id)
+    return (sum(map(os.path.getsize, _own_shaders(title_id).values())) if title_id else 0,
+            sum(os.path.getsize(os.path.join(share, n)) for n in _shader_files(share, title_id))
+            if title_id and mounted(USB_MOUNT) else 0)
+
+
+def _saved_shaders(title_id):
+    """Every file delete_shaders() removes: also the copy from before an import, and what the
+    graphics driver kept for a locked game."""
+    folder = os.path.join(store.KYTY_WORK, "_PipelineCache")
+    paths = [os.path.join(folder, title_id + ext + end) for ext in SHADER_FILES for end in ("", ".before-import")]
+    for top, _, names in os.walk(os.path.join(locked.CACHES, title_id)):
+        paths += [os.path.join(top, name) for name in names]
+    return [path for path in paths if os.path.isfile(path) and not os.path.islink(path)]
+
+
+def saved_shaders_size(title_id):
+    return sum(map(os.path.getsize, _saved_shaders(title_id))) if _TITLE_ID.match(title_id or "") else 0
+
+
+def delete_shaders(title_id):
+    """Deletes what is kept of a game's shaders on the PS4; the game makes them again."""
+    if not _TITLE_ID.match(title_id or ""):
+        return False, "This game has no compiled shaders yet. Play it first."
+    try:
+        for path in _saved_shaders(title_id):
+            os.remove(path)
+    except OSError as error:
+        return False, f"The shaders could not be deleted: {error}"
+    return True, "Compiled shaders deleted."
 
 
 def export_shaders(title_id, title=""):
     if not mounted(USB_MOUNT):
         return False, "Plug in a USB drive first."
-    source = os.path.join(store.KYTY_WORK, "_PipelineCache")
-    names = _shader_files(source, title_id)
-    if not names:
+    files = _own_shaders(title_id)
+    if not files:
         return False, "This game has no compiled shaders yet. Play it first."
     target = os.path.join(SHADERS_SHARE_DIR, title_id)
     try:
         os.makedirs(target, exist_ok=True)
-        for name in names:
-            shutil.copyfile(os.path.join(source, name), os.path.join(target, name + ".new"))
+        for name, path in files.items():
+            shutil.copyfile(path, os.path.join(target, name + ".new"))
             os.replace(os.path.join(target, name + ".new"), os.path.join(target, name))
         with open(os.path.join(target, "info.txt"), "w", encoding="utf-8") as f:
             f.write(f"{title or title_id} ({title_id})\nCompiled shaders from EmuFive, "
@@ -1064,7 +1102,8 @@ def shader_titles(folder):
 def export_all_shaders():
     if not mounted(USB_MOUNT):
         return False, "Plug in a USB drive first."
-    titles = shader_titles(os.path.join(store.KYTY_WORK, "_PipelineCache"))
+    titles = sorted({*shader_titles(os.path.join(store.KYTY_WORK, "_PipelineCache")),
+                     *(t for t in _listdir(locked.CACHES) if _own_shaders(t))})
     if not titles:
         return False, "No game has compiled shaders yet. Play a game first."
     for title in titles:
