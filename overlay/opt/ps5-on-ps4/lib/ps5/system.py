@@ -1342,6 +1342,12 @@ def system_info():
 _cpu_sample = [None]
 
 
+def set_fan_target(degrees):
+    """The temperature above which the fan speeds up; 0: the console's own."""
+    code, _, err = admin("fan", str(degrees) if degrees else "default")
+    return code == 0, err.strip()
+
+
 def _read_int(path):
     try:
         with open(path) as f:

@@ -2996,6 +2996,60 @@
 "it": "Temperatura e carico",
 "pt": "Temperatura e carga"
 },
+"Fan speed": {
+"ar": "سرعة المروحة",
+"fr": "Vitesse du ventilateur",
+"tr": "Fan hızı",
+"es": "Velocidad del ventilador",
+"de": "Lüfterdrehzahl",
+"it": "Velocità della ventola",
+"pt": "Velocidade do ventilador"
+},
+"Console default": {
+"ar": "الوضع الافتراضي للجهاز",
+"fr": "Réglage de la console",
+"tr": "Konsol varsayılanı",
+"es": "Predeterminado de la consola",
+"de": "Standard der Konsole",
+"it": "Predefinito della console",
+"pt": "Padrão do console"
+},
+"70 °C  ·  Cooler": {
+"ar": "70 °C  ·  أبرد",
+"fr": "70 °C  ·  Plus frais",
+"tr": "70 °C  ·  Daha serin",
+"es": "70 °C  ·  Más fresco",
+"de": "70 °C  ·  Kühler",
+"it": "70 °C  ·  Più fresco",
+"pt": "70 °C  ·  Mais fresco"
+},
+"65 °C  ·  Cool, louder": {
+"ar": "65 °C  ·  بارد، صوت أعلى",
+"fr": "65 °C  ·  Frais, plus bruyant",
+"tr": "65 °C  ·  Serin, daha sesli",
+"es": "65 °C  ·  Fresco, más ruido",
+"de": "65 °C  ·  Kühl, lauter",
+"it": "65 °C  ·  Fresco, più rumore",
+"pt": "65 °C  ·  Fresco, mais ruído"
+},
+"60 °C  ·  Coolest, loudest": {
+"ar": "60 °C  ·  الأبرد والأعلى صوتًا",
+"fr": "60 °C  ·  Le plus frais, le plus bruyant",
+"tr": "60 °C  ·  En serin, en sesli",
+"es": "60 °C  ·  El más fresco y ruidoso",
+"de": "60 °C  ·  Am kühlsten, am lautesten",
+"it": "60 °C  ·  Il più fresco e rumoroso",
+"pt": "60 °C  ·  O mais fresco e ruidoso"
+},
+"A lower temperature makes the fan start earlier: cooler, but louder.": {
+"ar": "كلما كانت الحرارة أقل تعمل المروحة أبكر: أبرد لكن بصوت أعلى.",
+"fr": "Une température plus basse fait démarrer le ventilateur plus tôt : plus frais, mais plus bruyant.",
+"tr": "Daha düşük sıcaklıkta fan daha erken hızlanır: daha serin ama daha sesli.",
+"es": "Con una temperatura más baja el ventilador acelera antes: más fresco, pero más ruido.",
+"de": "Bei niedrigerer Temperatur läuft der Lüfter früher an: kühler, aber lauter.",
+"it": "Con una temperatura più bassa la ventola accelera prima: più fresco, ma più rumoroso.",
+"pt": "Com uma temperatura mais baixa o ventilador acelera antes: mais fresco, porém mais barulhento."
+},
 "Console temperature": {
 "ar": "حرارة الجهاز",
 "fr": "Température de la console",

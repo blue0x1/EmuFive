@@ -73,6 +73,8 @@ DEFAULT_SETTINGS = {
     "lightbar_brightness": 100,  # 25, 50, 75, 100 percent
     "controller_mic": True,    # The controller's microphone (on a USB cable)
     "swap_buttons": False,     # X and O swapped
+    # The temperature in °C above which the PS4's fan speeds up; 0: the console's own (about 75).
+    "fan_target": 0,           # FAN_TARGETS
     # Games (all games).
     "default_shader_cache": False,
     "default_perf_overlay": False,
@@ -96,6 +98,10 @@ LIGHTBAR_COLORS = {
     "purple": ("Purple", (150, 40, 255)), "orange": ("Orange", (255, 110, 0)), "pink": ("Pink", (255, 60, 160)),
     "white": ("White", (255, 255, 255)), "cyan": ("Cyan", (0, 220, 255)), "off": ("Off", (0, 0, 0)),
 }
+
+FAN_TARGETS = [(0, "Console default"), (70, "70 °C  ·  Cooler"), (65, "65 °C  ·  Cool, louder"),
+               (60, "60 °C  ·  Coolest, loudest")]
+
 
 def lightbar_rgb(settings):
     """The light bar color with its brightness."""

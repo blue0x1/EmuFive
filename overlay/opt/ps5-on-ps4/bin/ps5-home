@@ -2319,8 +2319,11 @@ class SettingsScreen(RowList):
         if "cpu" in sensors:
             rows.append(Row("info", "CPU temperature", f"{sensors['cpu']:.0f} °C"))
         if "fan" in sensors:
-            rows.append(Row("info", "Fan", f"{sensors['fan']} rpm"))
+            rows.append(Row("info", "Fan speed", f"{sensors['fan']} rpm"))
         rows.append(Row("info", "CPU load", f"{sensors['load']}%" if "load" in sensors else "measuring…"))
+        if "console" in sensors:
+            rows.append(self.setting_choice("Fan", "fan_target", store.FAN_TARGETS, after=h.apply_fan))
+            rows.append(Row("info", "A lower temperature makes the fan start earlier: cooler, but louder."))
         rows.append(Row("header", "Settings"))
         rows.append(Row("action", "Back up settings to USB", ok=lambda: h.push(Busy(
             h, "Backing up settings to the USB drive…", system.backup_settings))))
@@ -5981,6 +5984,7 @@ class Home:
         if not self.running_path:           # Not while a paused game needs the memory.
             self.art.make_ahead(self.games)
         self.apply_lightbar()
+        self.apply_fan()
         self.apply_mic()
         if args.message:
             self.push(Dialog(self, args.message))
@@ -6086,6 +6090,9 @@ class Home:
 
     def apply_lightbar(self):
         threading.Thread(target=system.set_lightbar, args=(store.lightbar_rgb(self.settings),), daemon=True).start()
+
+    def apply_fan(self):
+        threading.Thread(target=system.set_fan_target, args=(self.settings["fan_target"],), daemon=True).start()
 
     def apply_mic(self):
         threading.Thread(target=system.set_controller_mic, args=(self.settings["controller_mic"],),

@@ -16,6 +16,7 @@
 #   ps5-admin disconnect MAC        disconnect a Bluetooth controller (it turns off; PS connects it again)
 #   ps5-admin default-password      "yes" while the ps5 password is still "ps5"
 #   ps5-admin lightbar R G B        the light bar color of the connected controllers (0-255 each)
+#   ps5-admin fan 60|65|70|default  the temperature (°C) above which the PS4's fan speeds up
 #   ps5-admin update                install the EmuFive updates (ps5-update, in the background)
 #   ps5-admin rollback              put back the files from before the last update (the same)
 set -u
@@ -105,6 +106,35 @@ lightbar)
     done
     [ $found = 1 ] || die "No controller light bar found."
     ;;
+fan)
+    # The PS4's own fan control stays in charge; only its target changes. No target above the
+    # console's own can be set. "default" puts back the target it had before the first change.
+    target=""
+    for hwmon in /sys/class/hwmon/hwmon*; do
+        [ "$(cat "$hwmon/name" 2>/dev/null)" = ps4_fan ] && target="$hwmon/temp1_crit"
+    done
+    [ -w "$target" ] || die "This kernel has no fan control."
+    kept=/var/lib/ps5-on-ps4/fan-default
+    now="$(cat "$target")"
+    case "${2:-}" in
+    60|65|70)
+        if [ ! -s "$kept" ]; then
+            mkdir -p "${kept%/*}" && echo "$now" > "$kept" || die "Could not keep the console's own target."
+        fi
+        new="${2}000"
+        own="$(cat "$kept")"
+        [ "$new" -le "$own" ] 2>/dev/null || new="$own"
+        ;;
+    default)
+        [ -s "$kept" ] || exit 0
+        new="$(cat "$kept")"
+        ;;
+    *)  die "fan 60|65|70|default" ;;
+    esac
+    printf '%s' "$new" | grep -Eq '^[4-8][0-9]000$' || die "Not a fan target: $new"
+    [ "$now" = "$new" ] && exit 0
+    echo "$new" > "$target" || die "Could not set the fan."
+    ;;
 update|rollback)
     # In the background (its own service), so it goes on while the home screen starts again.
     # The progress is in /run/emufive-update/status.json.
@@ -121,6 +151,6 @@ default-password)
     perl -e 'my ($h) = @ARGV; print crypt("ps5", $h) eq $h ? "yes\n" : "no\n"' "$hash"
     ;;
 *)
-    die "usage: ps5-admin ssh on|off | timezone ZONE | eject | image mount|drop FILE | free-memory | reboot | pair | forget MAC | lightbar R G B | update | rollback | default-password"
+    die "usage: ps5-admin ssh on|off | timezone ZONE | eject | image mount|drop FILE | free-memory | reboot | pair | forget MAC | lightbar R G B | fan 60|65|70|default | update | rollback | default-password"
     ;;
 esac
