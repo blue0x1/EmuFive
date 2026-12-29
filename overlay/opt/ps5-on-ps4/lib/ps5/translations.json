@@ -6686,6 +6686,24 @@
 "it": "Premi OPTIONS su un gioco per attivare o disattivare queste due opzioni solo per quel gioco. Teardown va più veloce senza, quindi lì partono disattivate.",
 "pt": "Pressione OPTIONS em um jogo para ligar ou desligar estas duas opções só nesse jogo. Teardown roda mais rápido sem elas, então começam desligadas nele."
 },
+"Frame generation": {
+"ar": "توليد الإطارات",
+"fr": "Génération d'images",
+"tr": "Kare üretimi",
+"es": "Generación de fotogramas",
+"de": "Zwischenbilder erzeugen",
+"it": "Generazione di fotogrammi",
+"pt": "Geração de quadros"
+},
+"Draws an extra picture between every two of the game: smoother, not faster. Best for games with 25 to 50 FPS.": {
+"ar": "يرسم صورة إضافية بين كل صورتين من اللعبة: حركة أنعم، وليس سرعة أعلى. الأفضل للألعاب بين 25 و50 إطارًا في الثانية.",
+"fr": "Dessine une image de plus entre deux images du jeu : plus fluide, pas plus rapide. Idéal pour les jeux entre 25 et 50 FPS.",
+"tr": "Oyunun her iki karesi arasına ek bir kare çizer: daha akıcı, daha hızlı değil. 25 ile 50 FPS arasındaki oyunlar için en iyisi.",
+"es": "Dibuja una imagen extra entre cada dos del juego: más fluido, no más rápido. Ideal para juegos de 25 a 50 FPS.",
+"de": "Zeichnet ein zusätzliches Bild zwischen je zwei Bildern des Spiels: flüssiger, nicht schneller. Am besten für Spiele mit 25 bis 50 FPS.",
+"it": "Disegna un'immagine in più tra ogni due del gioco: più fluido, non più veloce. Ideale per giochi da 25 a 50 FPS.",
+"pt": "Desenha uma imagem extra entre cada duas do jogo: mais suave, não mais rápido. Ideal para jogos de 25 a 50 FPS."
+},
 "Skip mesh draws": {
 "ar": "تخطي رسومات Mesh",
 "fr": "Ignorer les dessins mesh",

@@ -131,6 +131,9 @@ GAME_OPTIONS = [
     # Patch 0025: the game sees a 1080p TV, so it draws a quarter of the pixels of 4K.
     ("output_1080p", "Tell the game the TV is 1080p", {"KYTY_OUTPUT_1080P": "1"}),
     ("fsr", "FSR 1 upscaling", {"KYTY_FSR": "1"}),
+    # Patch 0056: an extra picture between every two of the game's, so 30 FPS look like 60. The game
+    # itself is not faster, and the controller answers one refresh (17 ms) later.
+    ("frame_generation", "Frame generation", {"KYTY_FRAMEGEN": "1"}),
     # Patch 0047: GPU-only game memory is write-combined and not snooped (Garlic), as the PS4's own
     # system maps GPU data; faster GPU reads, slow CPU reads. Off by default, try it per game.
     ("garlic_memory", "Garlic GPU memory", {"KYTY_GARLIC_MEMORY": "1"}),

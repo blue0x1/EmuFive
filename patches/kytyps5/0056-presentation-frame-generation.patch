@@ -1,0 +1,895 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Subject: [PATCH] presentation: frame generation (KYTY_FRAMEGEN)
+
+A game below 60 FPS leaves screen refreshes empty. They get an extra picture,
+drawn by compute shaders from how the blocks moved between the game's two
+newest pictures. Every picture of the game is still shown, one refresh later.
+A cut or a very fast turn shows the game's own picture instead.
+
+On a PS4 Pro an extra picture takes 1.7 ms at 1080p and 3.9 ms at 4K. DREDGE:
+32 to 45 FPS from the game, about 60 on the TV. Off by default.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index fa736f22..03ebb182 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -367,6 +367,11 @@ add_gpu_blit_shader(gpu_predicated_clear gpu_predicated_clear.frag)
+ add_gpu_blit_shader(gpu_predicated_clear_uint gpu_predicated_clear.frag -DCLEAR_UINT=1)
+ add_gpu_blit_shader(gpu_video_out_overlay gpu_video_out_overlay.frag)
+ add_gpu_blit_shader(gpu_video_out_fsr gpu_video_out_fsr.frag)
++add_gpu_blit_shader(gpu_framegen_pyramid gpu_framegen_pyramid.comp)
++add_gpu_blit_shader(gpu_framegen_match gpu_framegen_match.comp)
++add_gpu_blit_shader(gpu_framegen_median gpu_framegen_median.comp)
++add_gpu_blit_shader(gpu_framegen_average gpu_framegen_average.comp)
++add_gpu_blit_shader(gpu_framegen_warp gpu_framegen_warp.comp)
+ add_gpu_blit_shader(gpu_imgui_hdr gpu_video_out_overlay.frag -DIMGUI_HDR=1)
+ add_gpu_blit_shader(gpu_pssr_linear gpu_pssr_linear.comp)
+ add_gpu_blit_shader(gpu_bvh_mirror gpu_bvh_mirror.comp)
+diff --git a/src/graphics/host_gpu/shaders/gpu_framegen_average.comp b/src/graphics/host_gpu/shaders/gpu_framegen_average.comp
+new file mode 100644
+index 00000000..42d3e462
+--- /dev/null
++++ b/src/graphics/host_gpu/shaders/gpu_framegen_average.comp
+@@ -0,0 +1,6 @@
++#version 450
++// Frame generation (KYTY_FRAMEGEN): how badly the best motion still fits, over the whole picture.
++layout(local_size_x=1) in;
++layout(binding=0) uniform sampler2D src; layout(binding=3) writeonly uniform image2D dst;
++layout(push_constant) uniform P{ivec2 size; int a; int b; vec4 f;} p;
++void main(){ float s=0.; for(int y=0;y<18;y++)for(int x=0;x<32;x++) s+=textureLod(src,(vec2(x,y)+.5)/vec2(32,18),0).z; imageStore(dst,ivec2(0),vec4(s/576.)); }
+diff --git a/src/graphics/host_gpu/shaders/gpu_framegen_match.comp b/src/graphics/host_gpu/shaders/gpu_framegen_match.comp
+new file mode 100644
+index 00000000..5fc02b96
+--- /dev/null
++++ b/src/graphics/host_gpu/shaders/gpu_framegen_match.comp
+@@ -0,0 +1,28 @@
++#version 450
++// Frame generation (KYTY_FRAMEGEN): motion search.
++const float LAMBDA=.0016; // Neighbours move alike.
++const float TX=.35;       // Detail that fits counts more than plain areas.
++// For every block of the picture in the middle: the motion v (full-size pixels, from the older to the
++// newer picture) whose older picture at p-v/2 and newer picture at p+v/2 look most alike.
++layout(local_size_x=8,local_size_y=8) in;
++layout(binding=0) uniform sampler2D prv; layout(binding=1) uniform sampler2D cur; layout(binding=2) uniform sampler2D parent;
++layout(binding=3) writeonly uniform image2D dst;
++layout(push_constant) uniform P{ivec2 grid; int radius; int hasParent; vec4 f;} p; // f: level size, level scale, step
++vec2 px; vec2 mid; vec2 guess; float raw;
++// Low when both look alike; plain areas fit anywhere, so a fit with detail in it counts more.
++float sad(vec2 v){ vec2 h=v*.5*px/p.f.z; float s=0,m=0,q=0;
++ for(int y=-3;y<=3;y+=2)for(int x=-3;x<=3;x+=2){ vec2 o=vec2(x,y)*px; float a=textureLod(prv,mid+o-h,0).r,b=textureLod(cur,mid+o+h,0).r; s+=abs(a-b); m+=a; q+=a*a; }
++ m*=1./16.; q=q*(1./16.)-m*m; raw=s*(1./16.); return raw-TX*min(sqrt(max(q,0.)),.12); }
++vec2 best; float cost, bestRaw;
++void tryv(vec2 v,float bias){ float s=sad(v)+bias+LAMBDA*min(length(v-guess)/p.f.z,12.); if(s<cost){cost=s;best=v;bestRaw=raw;} }
++void main(){ ivec2 c=ivec2(gl_GlobalInvocationID.xy); if(any(greaterThanEqual(c,p.grid)))return;
++ px=1./p.f.xy; mid=(vec2(c)*4.+2.)*px; vec2 uv=mid; guess=vec2(0); cost=1e9; best=vec2(0);
++ if(p.hasParent!=0){ vec2 t=1./vec2(textureSize(parent,0)); guess=textureLod(parent,uv,0).xy;
++  vec2 q=(floor(uv/t)+.5)*t; tryv(texelFetch(parent,ivec2(uv/t),0).xy,0.);
++  tryv(textureLod(parent,q+vec2(t.x,0),0).xy,0.);tryv(textureLod(parent,q-vec2(t.x,0),0).xy,0.);
++  tryv(textureLod(parent,q+vec2(0,t.y),0).xy,0.);tryv(textureLod(parent,q-vec2(0,t.y),0).xy,0.); }
++ tryv(vec2(0),0.);
++ vec2 base=best; float st=p.f.z*p.f.w;
++ for(int y=-p.radius;y<=p.radius;y++)for(int x=-p.radius;x<=p.radius;x++) if(x!=0||y!=0) tryv(base+vec2(x,y)*st,0.);
++ if(p.f.w<=1.&&p.radius<3){ base=best; st*=.5; for(int i=0;i<4;i++) tryv(base+vec2(i<2?(i*2-1):0,i<2?0:(i*2-5))*st,0.); }
++ imageStore(dst,c,vec4(best,bestRaw,0)); }
+diff --git a/src/graphics/host_gpu/shaders/gpu_framegen_median.comp b/src/graphics/host_gpu/shaders/gpu_framegen_median.comp
+new file mode 100644
+index 00000000..eb0055f9
+--- /dev/null
++++ b/src/graphics/host_gpu/shaders/gpu_framegen_median.comp
+@@ -0,0 +1,10 @@
++#version 450
++// Frame generation (KYTY_FRAMEGEN): a block that moves unlike all its neighbours takes the motion of the middle one.
++layout(local_size_x=8,local_size_y=8) in;
++layout(binding=0) uniform sampler2D src;
++layout(binding=3) writeonly uniform image2D dst;
++layout(push_constant) uniform P{ivec2 size; int a; int b; vec4 f;} p;
++void main(){ ivec2 c=ivec2(gl_GlobalInvocationID.xy); if(any(greaterThanEqual(c,p.size)))return; vec3 v[9]; int n=0;
++ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) v[n++]=texelFetch(src,clamp(c+ivec2(x,y),ivec2(0),p.size-1),0).xyz;
++ float b=1e9; int k=4; for(int i=0;i<9;i++){ float s=i==4?-1.:0.; for(int j=0;j<9;j++){vec2 d=abs(v[i].xy-v[j].xy); s+=min(d.x+d.y,64.);} if(s<b){b=s;k=i;} }
++ imageStore(dst,c,vec4(v[k],0)); }
+diff --git a/src/graphics/host_gpu/shaders/gpu_framegen_pyramid.comp b/src/graphics/host_gpu/shaders/gpu_framegen_pyramid.comp
+new file mode 100644
+index 00000000..1c371ecd
+--- /dev/null
++++ b/src/graphics/host_gpu/shaders/gpu_framegen_pyramid.comp
+@@ -0,0 +1,10 @@
++#version 450
++// Frame generation (KYTY_FRAMEGEN): smaller brightness pictures for the motion search.
++layout(local_size_x=8,local_size_y=8) in;
++layout(binding=0) uniform sampler2D src;
++layout(binding=3) writeonly uniform image2D dst;
++layout(push_constant) uniform P{ivec2 size; int first; int pad; vec4 f;} p;
++void main(){ ivec2 c=ivec2(gl_GlobalInvocationID.xy); if(any(greaterThanEqual(c,p.size)))return;
++ // The average of all source pixels under this one (2x2 or 4x4 of them): four samples between pixels.
++ vec2 uv=(vec2(c)+.5)/vec2(p.size), o=p.f.xy; vec4 t=.25*(textureLod(src,uv+vec2(-o.x,-o.y),0)+textureLod(src,uv+vec2(o.x,-o.y),0)+textureLod(src,uv+vec2(-o.x,o.y),0)+textureLod(src,uv+o,0));
++ float y=p.first!=0?dot(t.rgb,vec3(.299,.587,.114)):t.r; imageStore(dst,c,vec4(y)); }
+diff --git a/src/graphics/host_gpu/shaders/gpu_framegen_warp.comp b/src/graphics/host_gpu/shaders/gpu_framegen_warp.comp
+new file mode 100644
+index 00000000..31015ee9
+--- /dev/null
++++ b/src/graphics/host_gpu/shaders/gpu_framegen_warp.comp
+@@ -0,0 +1,26 @@
++#version 450
++// Frame generation (KYTY_FRAMEGEN): draws the picture in the middle of two.
++layout(local_size_x=8,local_size_y=8) in;
++layout(binding=0) uniform sampler2D prv; layout(binding=1) uniform sampler2D cur; layout(binding=2) uniform sampler2D mv;
++layout(binding=3) writeonly uniform image2D dst;
++layout(binding=4) uniform sampler2D ya; layout(binding=5) uniform sampler2D yb; layout(binding=6) uniform sampler2D ya2; layout(binding=7) uniform sampler2D yb2; layout(binding=8) uniform sampler2D avg;
++const float ST=.03;  // Weight of "did not move".
++const float PIX=.35; // Weight of a single pixel against its surroundings.
++layout(push_constant) uniform P{ivec2 size; int mode; int b; vec4 f;} p;
++void main(){ ivec2 c=ivec2(gl_GlobalInvocationID.xy); if(any(greaterThanEqual(c,p.size)))return;
++ vec2 px=1./vec2(p.size), uv=(vec2(c)+.5)*px; vec3 a0=texelFetch(prv,c,0).rgb,b0=texelFetch(cur,c,0).rgb;
++ // Too little fits anywhere (a cut to another scene, a very fast turn): the newer picture.
++ if(texelFetch(avg,ivec2(0),0).r>p.f.z){ imageStore(dst,c,vec4(b0,1)); return; }
++ ivec2 g=textureSize(mv,0); vec2 t=uv*p.f.xy-.5; ivec2 i=ivec2(floor(t)); vec2 fr=t-vec2(i);
++ vec3 sum=vec3(0); float w=0;
++ for(int k=0;k<4;k++){ ivec2 o=ivec2(k&1,k>>1); vec3 m=texelFetch(mv,clamp(i+o,ivec2(0),g-1),0).xyz; vec2 h=m.xy*.5*px;
++  vec2 ua=uv-h,ub=uv+h; vec3 a=textureLod(prv,ua,0).rgb,b=textureLod(cur,ub,0).rgb; vec3 d=abs(a-b);
++  // Outside of one picture: only the other one counts.
++  float ia=all(equal(ua,clamp(ua,0.,1.)))?1.:0., ib=all(equal(ub,clamp(ub,0.,1.)))?1.:0.; if(ia+ib<.5){ia=ib=1.;}
++  float e=ia*ib*(PIX*(d.r+d.g+d.b)+1.2*abs(textureLod(ya,ua,0).r-textureLod(yb,ub,0).r)+2.*abs(textureLod(ya2,ua,0).r-textureLod(yb2,ub,0).r));
++  float bw=(o.x==1?fr.x:1.-fr.x)*(o.y==1?fr.y:1.-fr.y)+.02; float q=bw/(e*e*30.+m.z*.4+.01);
++  sum+=q*(a*ia+b*ib)/(ia+ib); w+=q; }
++ // What does not move at all (text, maps, buttons) stays: it fits in place, and does not fit moved.
++ vec3 d0=abs(a0-b0); float e0=d0.r+d0.g+d0.b+1.2*abs(textureLod(ya,uv,0).r-textureLod(yb,uv,0).r)+2.*abs(textureLod(ya2,uv,0).r-textureLod(yb2,uv,0).r);
++ float q0=ST/(e0*e0*60.+.01);
++ sum+=q0*(a0+b0)*.5; w+=q0; imageStore(dst,c,vec4(sum/w,1)); }
+diff --git a/src/graphics/presentation/frameGeneration.cpp b/src/graphics/presentation/frameGeneration.cpp
+new file mode 100644
+index 00000000..df689a03
+--- /dev/null
++++ b/src/graphics/presentation/frameGeneration.cpp
+@@ -0,0 +1,259 @@
++#include "graphics/presentation/frameGeneration.h"
++
++#include "common/assert.h"
++#include "gpu_blit_shaders/gpu_framegen_average_spv.h"
++#include "gpu_blit_shaders/gpu_framegen_match_spv.h"
++#include "gpu_blit_shaders/gpu_framegen_median_spv.h"
++#include "gpu_blit_shaders/gpu_framegen_pyramid_spv.h"
++#include "gpu_blit_shaders/gpu_framegen_warp_spv.h"
++#include "graphics/host_gpu/vulkanCommon.h"
++
++#include <cstdio>
++#include <cstdlib>
++#include <string>
++
++namespace Libs::Graphics {
++
++struct FrameGenerator::Parameters {
++	int32_t width  = 0;
++	int32_t height = 0;
++	int32_t a      = 0;
++	int32_t b      = 0;
++	float   f[4]   = {};
++};
++
++bool FrameGenerationEnabled() noexcept {
++	static const bool enabled = [] {
++		const char* value = std::getenv("KYTY_FRAMEGEN");
++		return value != nullptr && *value != '\0' && std::string(value) != "0";
++	}();
++	return enabled;
++}
++
++FrameGenerator::~FrameGenerator() {
++	DestroyTextures();
++	for (auto pipeline: m_pipelines) {
++		m_graphics.device.destroyPipeline(pipeline, nullptr);
++	}
++	m_graphics.device.destroyPipelineLayout(m_layout, nullptr);
++	m_graphics.device.destroyDescriptorSetLayout(m_descriptors, nullptr);
++	m_graphics.device.destroySampler(m_sampler, nullptr);
++}
++
++void FrameGenerator::DestroyTextures() {
++	const auto destroy = [this](Texture& texture) {
++		if (texture.image.image != nullptr) {
++			m_graphics.device.destroyImageView(texture.view, nullptr);
++			m_graphics.DeleteImage(texture.image);
++			texture.view = nullptr;
++		}
++	};
++	for (auto* list: {&m_older, &m_newer, &m_motion}) {
++		for (auto& texture: *list) {
++			destroy(texture);
++		}
++	}
++	destroy(m_smooth);
++	destroy(m_average);
++}
++
++void FrameGenerator::Create(vk::CommandBuffer command, Texture& texture, vk::Extent2D extent,
++                            vk::Format format) {
++	vk::ImageCreateInfo create {};
++	create.imageType     = vk::ImageType::e2D;
++	create.extent        = {extent.width, extent.height, 1};
++	create.mipLevels     = 1;
++	create.arrayLayers   = 1;
++	create.format        = format;
++	create.tiling        = vk::ImageTiling::eOptimal;
++	create.initialLayout = vk::ImageLayout::eUndefined;
++	create.usage         = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eStorage;
++	create.sharingMode   = vk::SharingMode::eExclusive;
++	create.samples       = vk::SampleCountFlagBits::e1;
++	if (!m_graphics.CreateImage(create, texture.image)) {
++		EXIT("failed to allocate a frame generation image, extent=%ux%u\n", extent.width,
++		     extent.height);
++	}
++	vk::ImageViewCreateInfo view {};
++	view.image            = texture.image.image;
++	view.viewType         = vk::ImageViewType::e2D;
++	view.format           = format;
++	view.subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
++	RequireVulkanSuccess(m_graphics.device.createImageView(&view, nullptr, &texture.view),
++	                     "create frame generation image view");
++	vk::ImageMemoryBarrier barrier {};
++	barrier.dstAccessMask       = vk::AccessFlagBits::eShaderWrite;
++	barrier.oldLayout           = vk::ImageLayout::eUndefined;
++	barrier.newLayout           = vk::ImageLayout::eGeneral;
++	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++	barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++	barrier.image               = texture.image.image;
++	barrier.subresourceRange    = view.subresourceRange;
++	command.pipelineBarrier(vk::PipelineStageFlagBits::eTopOfPipe,
++	                        vk::PipelineStageFlagBits::eComputeShader, {}, 0, nullptr, 0, nullptr, 1,
++	                        &barrier);
++}
++
++void FrameGenerator::CreateTextures(vk::CommandBuffer command, vk::Extent2D extent) {
++	DestroyTextures();
++	m_extent = extent;
++	// The search starts at about 960x540, also for a 4K picture.
++	uint32_t divisor = extent.width > 2560 ? 4 : 2;
++	for (uint32_t i = 0; i < LEVELS; i++) {
++		extent  = {(extent.width + divisor - 1) / divisor, (extent.height + divisor - 1) / divisor};
++		divisor = 2;
++		Create(command, m_older[i], extent, vk::Format::eR8Unorm);
++		Create(command, m_newer[i], extent, vk::Format::eR8Unorm);
++		Create(command, m_motion[i], {(extent.width + 3) / 4, (extent.height + 3) / 4},
++		       vk::Format::eR16G16B16A16Sfloat);
++	}
++	const auto& motion = m_motion[0].image.extent;
++	Create(command, m_smooth, {motion.width, motion.height}, vk::Format::eR16G16B16A16Sfloat);
++	Create(command, m_average, {1, 1}, vk::Format::eR16G16B16A16Sfloat);
++	std::printf("frame-generation: pictures of %ux%u\n", m_extent.width, m_extent.height);
++}
++
++void FrameGenerator::CreatePipelines() {
++	auto                  device = m_graphics.device;
++	vk::SamplerCreateInfo sampler {};
++	sampler.magFilter    = vk::Filter::eLinear;
++	sampler.minFilter    = vk::Filter::eLinear;
++	sampler.addressModeU = vk::SamplerAddressMode::eClampToEdge;
++	sampler.addressModeV = vk::SamplerAddressMode::eClampToEdge;
++	sampler.addressModeW = vk::SamplerAddressMode::eClampToEdge;
++	RequireVulkanSuccess(device.createSampler(&sampler, nullptr, &m_sampler),
++	                     "create frame generation sampler");
++	// Binding 3 is the output, all others are inputs.
++	std::array<vk::DescriptorSetLayoutBinding, BINDINGS> bindings {};
++	for (uint32_t i = 0; i < BINDINGS; i++) {
++		bindings[i] = {i,
++		               i == 3 ? vk::DescriptorType::eStorageImage
++		                      : vk::DescriptorType::eCombinedImageSampler,
++		               1, vk::ShaderStageFlagBits::eCompute};
++	}
++	vk::DescriptorSetLayoutCreateInfo descriptors {};
++	descriptors.flags        = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR;
++	descriptors.bindingCount = BINDINGS;
++	descriptors.pBindings    = bindings.data();
++	RequireVulkanSuccess(device.createDescriptorSetLayout(&descriptors, nullptr, &m_descriptors),
++	                     "create frame generation descriptor layout");
++	const vk::PushConstantRange  push {vk::ShaderStageFlagBits::eCompute, 0, sizeof(Parameters)};
++	vk::PipelineLayoutCreateInfo layout {};
++	layout.setLayoutCount         = 1;
++	layout.pSetLayouts            = &m_descriptors;
++	layout.pushConstantRangeCount = 1;
++	layout.pPushConstantRanges    = &push;
++	RequireVulkanSuccess(device.createPipelineLayout(&layout, nullptr, &m_layout),
++	                     "create frame generation pipeline layout");
++	const auto create = [&](std::span<const uint32_t> code) {
++		return CreateComputePipeline(device, code, m_layout, "create frame generation pipeline");
++	};
++	m_pipelines[Pyramid] = create(GPU_FRAMEGEN_PYRAMID_SPV);
++	m_pipelines[Match]   = create(GPU_FRAMEGEN_MATCH_SPV);
++	m_pipelines[Median]  = create(GPU_FRAMEGEN_MEDIAN_SPV);
++	m_pipelines[Average] = create(GPU_FRAMEGEN_AVERAGE_SPV);
++	m_pipelines[Warp]    = create(GPU_FRAMEGEN_WARP_SPV);
++}
++
++void FrameGenerator::Run(vk::CommandBuffer command, Pass pass,
++                         const std::array<vk::ImageView, BINDINGS>& views,
++                         const Parameters& parameters, vk::Extent2D size) {
++	std::array<vk::DescriptorImageInfo, BINDINGS> images {};
++	std::array<vk::WriteDescriptorSet, BINDINGS>  writes {};
++	uint32_t                                      count = 0;
++	for (uint32_t i = 0; i < BINDINGS; i++) {
++		if (!views[i]) {
++			continue;
++		}
++		// The first two inputs of the warp and the first of the pyramid are the game's pictures.
++		const bool game = (pass == Warp && i < 2) || (pass == Pyramid && parameters.a != 0 && i == 0);
++		images[i] = {i == 3 ? vk::Sampler {} : m_sampler, views[i],
++		             game ? vk::ImageLayout::eShaderReadOnlyOptimal : vk::ImageLayout::eGeneral};
++		auto& write           = writes[count++];
++		write.dstBinding      = i;
++		write.descriptorCount = 1;
++		write.descriptorType  = i == 3 ? vk::DescriptorType::eStorageImage
++		                               : vk::DescriptorType::eCombinedImageSampler;
++		write.pImageInfo      = &images[i];
++	}
++	command.pushDescriptorSetKHR(vk::PipelineBindPoint::eCompute, m_layout, 0, count, writes.data());
++	command.bindPipeline(vk::PipelineBindPoint::eCompute, m_pipelines[pass]);
++	command.pushConstants(m_layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(parameters),
++	                      &parameters);
++	command.dispatch((size.width + 7) / 8, (size.height + 7) / 8, 1);
++}
++
++void FrameGenerator::Record(vk::CommandBuffer command, vk::ImageView older, vk::ImageView newer,
++                            vk::ImageView target, vk::Extent2D extent) {
++	if (m_layout == nullptr) {
++		CreatePipelines();
++	}
++	if (extent != m_extent) {
++		CreateTextures(command, extent);
++	}
++	const auto wait = [&] {
++		vk::MemoryBarrier barrier {};
++		barrier.srcAccessMask = vk::AccessFlagBits::eShaderWrite;
++		barrier.dstAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eShaderWrite;
++		command.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader,
++		                        vk::PipelineStageFlagBits::eComputeShader, {}, 1, &barrier, 0,
++		                        nullptr, 0, nullptr);
++	};
++	const auto size = [](const Texture& texture) {
++		return vk::Extent2D {texture.image.extent.width, texture.image.extent.height};
++	};
++	const auto parameters = [](vk::Extent2D area, int32_t a = 0, int32_t b = 0) {
++		return Parameters {static_cast<int32_t>(area.width), static_cast<int32_t>(area.height), a, b,
++		                   {}};
++	};
++
++	wait(); // The textures may still be in use by the picture before.
++	auto         from = extent;
++	vk::ImageView source_older = older;
++	vk::ImageView source_newer = newer;
++	for (uint32_t i = 0; i < LEVELS; i++) {
++		const auto to   = size(m_older[i]);
++		auto       args = parameters(to, i == 0 ? 1 : 0);
++		// Half the distance of the four samples, which cover 2x2 or 4x4 pixels.
++		const float step = i == 0 && extent.width > 2560 ? 1.0f : 0.5f;
++		args.f[0]        = step / static_cast<float>(from.width);
++		args.f[1]        = step / static_cast<float>(from.height);
++		Run(command, Pyramid, {source_older, {}, {}, m_older[i].view}, args, to);
++		Run(command, Pyramid, {source_newer, {}, {}, m_newer[i].view}, args, to);
++		wait();
++		source_older = m_older[i].view;
++		source_newer = m_newer[i].view;
++		from         = to;
++	}
++	for (uint32_t i = LEVELS; i-- > 0;) {
++		const bool top    = i == LEVELS - 1;
++		const auto level  = size(m_older[i]);
++		auto       args   = parameters(size(m_motion[i]), top ? 5 : i == 0 ? 1 : 2, top ? 0 : 1);
++		args.f[0]         = static_cast<float>(level.width);
++		args.f[1]         = static_cast<float>(level.height);
++		args.f[2]         = static_cast<float>(extent.width) / static_cast<float>(level.width);
++		args.f[3]         = 1.0f;
++		Run(command, Match,
++		    {m_older[i].view, m_newer[i].view, top ? m_smooth.view : m_motion[i + 1].view,
++		     m_motion[i].view},
++		    args, size(m_motion[i]));
++		wait();
++	}
++	Run(command, Median, {m_motion[0].view, {}, {}, m_smooth.view}, parameters(size(m_smooth)),
++	    size(m_smooth));
++	wait();
++	Run(command, Average, {m_smooth.view, {}, {}, m_average.view}, parameters({1, 1}), {1, 1});
++	wait();
++	auto args = parameters(extent);
++	args.f[0] = static_cast<float>(size(m_older[0]).width) / 4.0f;
++	args.f[1] = static_cast<float>(size(m_older[0]).height) / 4.0f;
++	// Above this average difference the picture is a cut or a turn too fast to follow. Measured with
++	// DREDGE: up to 0.010 where the drawn picture is good, 0.015 for a smear, 0.03 for most cuts.
++	args.f[2] = 0.014f;
++	Run(command, Warp,
++	    {older, newer, m_smooth.view, target, m_older[0].view, m_newer[0].view, m_older[1].view,
++	     m_newer[1].view, m_average.view},
++	    args, extent);
++}
++
++} // namespace Libs::Graphics
+diff --git a/src/graphics/presentation/frameGeneration.h b/src/graphics/presentation/frameGeneration.h
+new file mode 100644
+index 00000000..438f6436
+--- /dev/null
++++ b/src/graphics/presentation/frameGeneration.h
+@@ -0,0 +1,62 @@
++#ifndef EMULATOR_SRC_GRAPHICS_PRESENTATION_FRAMEGENERATION_H_
++#define EMULATOR_SRC_GRAPHICS_PRESENTATION_FRAMEGENERATION_H_
++
++#include "common/common.h"
++#include "graphics/host_gpu/graphicContext.h"
++
++#include <array>
++#include <memory>
++#include <vector>
++
++namespace Libs::Graphics {
++
++// KYTY_FRAMEGEN: between two pictures of the game an extra one is drawn, from how the blocks of the
++// picture moved, and shown first. It fills the refreshes a game below 60 FPS leaves empty; every
++// picture of the game is still shown, one refresh later.
++[[nodiscard]] bool FrameGenerationEnabled() noexcept;
++
++class FrameGenerator final {
++public:
++	explicit FrameGenerator(GraphicContext& graphics): m_graphics(graphics) {}
++	// The GPU must be done with everything recorded here.
++	~FrameGenerator();
++	KYTY_CLASS_NO_COPY(FrameGenerator);
++
++	// Draws the picture in the middle of older and newer (both in eShaderReadOnlyOptimal, of the
++	// same size) into target (in eGeneral, with storage usage).
++	void Record(vk::CommandBuffer command, vk::ImageView older, vk::ImageView newer,
++	            vk::ImageView target, vk::Extent2D extent);
++
++private:
++	struct Texture {
++		VulkanImage   image;
++		vk::ImageView view = nullptr;
++	};
++	struct Parameters;
++	enum Pass : uint32_t { Pyramid, Match, Median, Average, Warp, PassCount };
++	static constexpr uint32_t LEVELS   = 5;
++	static constexpr uint32_t BINDINGS = 9;
++
++	void CreatePipelines();
++	void CreateTextures(vk::CommandBuffer command, vk::Extent2D extent);
++	void DestroyTextures();
++	void Create(vk::CommandBuffer command, Texture& texture, vk::Extent2D extent, vk::Format format);
++	void Run(vk::CommandBuffer command, Pass pass, const std::array<vk::ImageView, BINDINGS>& views,
++	         const Parameters& parameters, vk::Extent2D size);
++
++	GraphicContext&                     m_graphics;
++	vk::Sampler                         m_sampler     = nullptr;
++	vk::DescriptorSetLayout             m_descriptors = nullptr;
++	vk::PipelineLayout                  m_layout      = nullptr;
++	std::array<vk::Pipeline, PassCount> m_pipelines {};
++	vk::Extent2D                        m_extent {};
++	std::array<Texture, LEVELS>         m_older;
++	std::array<Texture, LEVELS>         m_newer;
++	std::array<Texture, LEVELS>         m_motion;
++	Texture                             m_smooth;
++	Texture                             m_average;
++};
++
++} // namespace Libs::Graphics
++
++#endif // EMULATOR_SRC_GRAPHICS_PRESENTATION_FRAMEGENERATION_H_
+diff --git a/src/graphics/presentation/performanceOverlay.cpp b/src/graphics/presentation/performanceOverlay.cpp
+index 7ea9a067..f3083ade 100644
+--- a/src/graphics/presentation/performanceOverlay.cpp
++++ b/src/graphics/presentation/performanceOverlay.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/presentation/frameGeneration.h"
+ #include "graphics/presentation/performanceOverlay.h"
+ 
+ #include "common/debugCounters.h"
+@@ -747,6 +748,7 @@ void DrawMemoryAndIo(const Snapshot& shown) {
+ } // namespace
+ 
+ std::atomic<uint64_t> g_fps_flips {0};
++std::atomic<uint64_t> g_fps_presents {0};
+ 
+ namespace {
+ 
+@@ -934,6 +936,10 @@ float DrawPerformanceOverlay(const GraphicContext& graphics, vk::Extent2D extent
+ 	return bottom;
+ }
+ 
++void PerformanceOverlayRecordPresent() noexcept {
++	g_fps_presents.fetch_add(1, std::memory_order_relaxed);
++}
++
+ bool FpsCounterEnabled() noexcept {
+ 	static const bool enabled = [] {
+ 		const char* value = std::getenv("KYTY_FPS_COUNTER");
+@@ -948,18 +954,24 @@ void DrawFpsCounter(vk::Extent2D extent) {
+ 	}
+ 	static Clock::time_point window_start {};
+ 	static uint64_t          window_flips = 0;
++	static uint64_t          window_shown = 0;
+ 	static double            fps          = -1.0;
++	static double            shown_fps    = 0.0;
+ 	const auto               now          = Clock::now();
+ 	const uint64_t           flips        = g_fps_flips.load(std::memory_order_relaxed);
++	const uint64_t           shown        = g_fps_presents.load(std::memory_order_relaxed);
+ 	if (window_start == Clock::time_point {}) {
+ 		window_start = now;
+ 		window_flips = flips;
++		window_shown = shown;
+ 	}
+ 	const double seconds = std::chrono::duration<double>(now - window_start).count();
+ 	if (seconds >= 0.5) {
+ 		fps          = static_cast<double>(flips - window_flips) / seconds;
++		shown_fps    = static_cast<double>(shown - window_shown) / seconds;
+ 		window_start = now;
+ 		window_flips = flips;
++		window_shown = shown;
+ 	}
+ 
+ 	const float scale = std::clamp(std::min(static_cast<float>(extent.width) / 1920.0f,
+@@ -979,6 +991,10 @@ void DrawFpsCounter(vk::Extent2D extent) {
+ 	if (ImGui::Begin("##kyty_fps_counter", nullptr, FLAGS)) {
+ 		if (fps < 0.0) {
+ 			ImGui::TextDisabled("-- FPS");
++		} else if (FrameGenerationEnabled()) {
++			// The game's own rate, and with the extra pictures.
++			ImGui::TextColored(Color(FrameTimeColor(fps > 0.0 ? 1000.0 / fps : 1000.0)),
++			                   "%.0f > %.0f FPS", fps, std::max(fps, shown_fps));
+ 		} else {
+ 			ImGui::TextColored(Color(FrameTimeColor(fps > 0.0 ? 1000.0 / fps : 1000.0)), "%.0f FPS", fps);
+ 		}
+diff --git a/src/graphics/presentation/performanceOverlay.h b/src/graphics/presentation/performanceOverlay.h
+index 852595ab..7f1d61bb 100644
+--- a/src/graphics/presentation/performanceOverlay.h
++++ b/src/graphics/presentation/performanceOverlay.h
+@@ -28,6 +28,8 @@ float DrawPerformanceOverlay(const GraphicContext& graphics, vk::Extent2D extent
+ // A small frames-per-second counter in the bottom-left corner, on when the environment variable
+ // KYTY_FPS_COUNTER is set (and not 0). It counts guest flips only, so it costs next to nothing,
+ // and is hidden while the performance panel shows. Draw between NewFrame() and Render().
++// A picture went to the screen, the game's or an extra one of the frame generation.
++void               PerformanceOverlayRecordPresent() noexcept;
+ [[nodiscard]] bool FpsCounterEnabled() noexcept;
+ void               DrawFpsCounter(vk::Extent2D extent);
+ 
+diff --git a/src/graphics/presentation/presenter.h b/src/graphics/presentation/presenter.h
+index 033990e7..acebcd80 100644
+--- a/src/graphics/presentation/presenter.h
++++ b/src/graphics/presentation/presenter.h
+@@ -31,6 +31,8 @@ public:
+ 	[[nodiscard]] Frame&         PrepareBlankFrame(uint32_t width, uint32_t height, bool opaque,
+ 	                                               CommandBuffer* producer = nullptr);
+ 	[[nodiscard]] bool           PresentLastFrame();
++	// Frame generation: the game's newest picture, if only an extra one was shown so far.
++	[[nodiscard]] bool           PresentPending();
+ 	[[nodiscard]] bool           IsHdrSupported() const noexcept;
+ 	[[nodiscard]] bool           NeedsSystemOverlayRefresh() const noexcept;
+ 	[[nodiscard]] RenderContext& Renderer() const noexcept;
+diff --git a/src/graphics/presentation/videoOut.cpp b/src/graphics/presentation/videoOut.cpp
+index a2fc313f..9f1a94ad 100644
+--- a/src/graphics/presentation/videoOut.cpp
++++ b/src/graphics/presentation/videoOut.cpp
+@@ -820,7 +820,7 @@ void VideoOutDriver::Impl::PresentThread(std::stop_token token) {
+ 		total_wait -= frame_begin - sleep_begin;
+ 
+ 		VblankBegin();
+-		bool presented = m_flip_queue.Flip();
++		bool presented = m_flip_queue.Flip() || m_presenter.PresentPending();
+ 		if (!presented && m_presenter.NeedsSystemOverlayRefresh()) {
+ 			if (!m_presenter.PresentLastFrame()) {
+ 				m_presenter.Present(m_presenter.PrepareBlankFrame(width, height, true));
+diff --git a/src/graphics/presentation/window/swapchain.cpp b/src/graphics/presentation/window/swapchain.cpp
+index 2e1d7e84..4ac85cef 100644
+--- a/src/graphics/presentation/window/swapchain.cpp
++++ b/src/graphics/presentation/window/swapchain.cpp
+@@ -12,6 +12,7 @@
+ #include "graphics/host_gpu/renderer/render.h"
+ #include "graphics/host_gpu/renderer/renderContext.h"
+ #include "graphics/host_gpu/vulkanCommon.h"
++#include "graphics/presentation/frameGeneration.h"
+ #include "graphics/presentation/openxrHeadset.h"
+ #include "graphics/presentation/performanceOverlay.h"
+ #include "graphics/presentation/presenter.h"
+@@ -22,6 +23,8 @@
+ #include <algorithm>
+ #include <array>
+ #include <atomic>
++#include <chrono>
++#include <cstdio>
+ #include <cstdlib>
+ #include <limits>
+ #include <memory>
+@@ -41,7 +44,9 @@ struct Presenter::Frame {
+ 	uint32_t      source_flags = 0;
+ 	bool          blank        = false;
+ 
+-	void Configure(GraphicContext& graphics, vk::Extent2D extent, vk::Format format);
++	void Configure(GraphicContext& graphics, vk::Extent2D extent, vk::Format format,
++	               vk::ImageUsageFlags extra_usage = {});
++	vk::ImageView View(vk::Device device);
+ 	void Transit(vk::CommandBuffer command, vk::ImageLayout layout, vk::AccessFlags2 access);
+ 	void CopyFrom(CommandBuffer& command, Image& source);
+ 	void Clear(CommandBuffer& command, const vk::ClearColorValue& color);
+@@ -127,7 +132,21 @@ private:
+ 	vk::Format                                     m_format = vk::Format::eUndefined;
+ };
+ 
+-void Presenter::Frame::Configure(GraphicContext& graphics, vk::Extent2D extent, vk::Format format) {
++vk::ImageView Presenter::Frame::View(vk::Device device) {
++	if (view == nullptr) {
++		vk::ImageViewCreateInfo create {};
++		create.image            = image.image;
++		create.viewType         = vk::ImageViewType::e2D;
++		create.format           = image.format;
++		create.subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
++		RequireVulkanSuccess(device.createImageView(&create, nullptr, &view),
++		                     "create prepared frame image view");
++	}
++	return view;
++}
++
++void Presenter::Frame::Configure(GraphicContext& graphics, vk::Extent2D extent, vk::Format format,
++                                 vk::ImageUsageFlags extra_usage) {
+ 	if (extent.width == 0 || extent.height == 0 || format == vk::Format::eUndefined) {
+ 		EXIT("unsupported prepared frame, extent=%ux%u format=%d\n", extent.width, extent.height,
+ 		     static_cast<int>(format));
+@@ -165,7 +184,7 @@ void Presenter::Frame::Configure(GraphicContext& graphics, vk::Extent2D extent,
+ 	create.tiling        = vk::ImageTiling::eOptimal;
+ 	create.initialLayout = vk::ImageLayout::eUndefined;
+ 	create.usage = vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst |
+-	               vk::ImageUsageFlagBits::eSampled;
++	               vk::ImageUsageFlagBits::eSampled | extra_usage;
+ 	create.sharingMode = vk::SharingMode::eExclusive;
+ 	create.samples     = vk::SampleCountFlagBits::e1;
+ 	if (!graphics.CreateImage(create, dst)) {
+@@ -294,7 +313,8 @@ private:
+ struct Presenter::Impl {
+ 	explicit Impl(WindowContext& owner)
+ 	    : renderer(*owner.render_context), window(owner), swapchain(owner),
+-	      present_scheduler(renderer, owner.graphic_ctx), frames(owner, present_scheduler) {
++	      present_scheduler(renderer, owner.graphic_ctx), frames(owner, present_scheduler),
++	      generator(owner.graphic_ctx) {
+ 		swapchain.Create();
+ 		frames.Initialize(swapchain.ImageCount(), swapchain.Format());
+ 	}
+@@ -327,7 +347,22 @@ struct Presenter::Impl {
+ 		cache.UpdateImage(image_id);
+ 		return image;
+ 	}
+-	void Present();
++	// Shows the main layer, or the picture given instead of it.
++	void Present(Presenter::Frame* instead = nullptr);
++
++	~Impl() {
++		if (generated.image.image != nullptr) {
++			present_scheduler.Wait(present_scheduler.CurrentTick() - 1);
++			window.graphic_ctx.device.destroyImageView(generated.view, nullptr);
++			window.graphic_ctx.DeleteImage(generated.image);
++		}
++	}
++
++	// Frame generation, all under present_mutex.
++	void              PresentMain(const Layer& layer);
++	Presenter::Frame* Generate(Presenter::Frame& older, Presenter::Frame& newer);
++	bool              ShowPending();
++	void              LogGenerated();
+ 
+ 	RenderContext&        renderer;
+ 	WindowContext&        window;
+@@ -336,6 +371,13 @@ struct Presenter::Impl {
+ 	FramePool             frames;
+ 	Common::Mutex         present_mutex;
+ 	std::array<Layer, 2>  layers {};
++	Layer                 pending {}; // The game's newest picture while an extra one is on screen.
++	FrameGenerator        generator;
++	Presenter::Frame      generated;
++	std::chrono::steady_clock::time_point last_main {};
++	std::chrono::steady_clock::time_point generated_log {};
++	uint32_t                              generated_count = 0;
++	uint32_t                              main_count      = 0;
+ 	std::atomic<uint64_t> presented_overlay_revision {0};
+ };
+ 
+@@ -437,7 +479,8 @@ void Swapchain::Create() {
+ 	create_info.imageSharingMode = vk::SharingMode::eExclusive;
+ 	create_info.preTransform     = transform;
+ 	create_info.compositeAlpha   = composite;
+-	switch (Config::GetPresentMode()) {
++	// With frame generation every picture must reach the screen, each for one refresh: Fifo.
++	switch (FrameGenerationEnabled() ? Config::PresentMode::Fifo : Config::GetPresentMode()) {
+ 		case Config::PresentMode::Mailbox:
+ 			create_info.presentMode = vk::PresentModeKHR::eMailbox;
+ 			break;
+@@ -732,16 +775,7 @@ void Swapchain::DrawLayer(vk::CommandBuffer command, const Presenter::Layer& lay
+ 		device.destroyShaderModule(vertex, nullptr);
+ 	}
+ 	auto& frame = *layer.frame;
+-	if (frame.view == nullptr) {
+-		vk::ImageViewCreateInfo view {};
+-		view.image            = frame.image.image;
+-		view.viewType         = vk::ImageViewType::e2D;
+-		view.format           = frame.image.format;
+-		view.subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
+-		RequireVulkanSuccess(device.createImageView(&view, nullptr, &frame.view),
+-		                     "create video-out overlay image view");
+-	}
+-	const vk::DescriptorImageInfo image {m_overlay_sampler, frame.view,
++	const vk::DescriptorImageInfo image {m_overlay_sampler, frame.View(device),
+ 	                                     vk::ImageLayout::eShaderReadOnlyOptimal};
+ 	vk::WriteDescriptorSet        write {};
+ 	write.dstBinding      = 0;
+@@ -1025,6 +1059,19 @@ bool Presenter::PresentLastFrame() {
+ 	if (m_impl->layers[0].frame == nullptr && m_impl->layers[1].frame == nullptr) {
+ 		return false;
+ 	}
++	m_impl->ShowPending();
++	m_impl->Present();
++	return true;
++}
++
++bool Presenter::PresentPending() {
++	if (!FrameGenerationEnabled()) {
++		return false;
++	}
++	Common::LockGuard lock(m_impl->present_mutex);
++	if (!m_impl->ShowPending()) {
++		return false;
++	}
+ 	m_impl->Present();
+ 	return true;
+ }
+@@ -1050,22 +1097,126 @@ void Presenter::Present(Frame& frame) {
+ 
+ void Presenter::Present(std::span<const Layer> layers) {
+ 	Common::LockGuard lock(m_impl->present_mutex);
++	const Layer*      main_layer = nullptr;
+ 	for (const auto& layer: layers) {
+ 		EXIT_IF(layer.bus < 0 || layer.bus >= static_cast<int>(m_impl->layers.size()));
++		if (layer.bus == 0 && FrameGenerationEnabled()) {
++			main_layer = &layer;
++			continue;
++		}
+ 		auto& previous = m_impl->layers[layer.bus];
+ 		if (previous.frame != nullptr) {
+ 			m_impl->frames.Release(previous.frame);
+ 		}
+ 		previous = layer;
+ 	}
++	if (main_layer != nullptr) {
++		m_impl->PresentMain(*main_layer);
++		return;
++	}
++	m_impl->ShowPending();
+ 	m_impl->Present();
+ }
+ 
++// The game's newest picture takes the place of the one on screen. False when there is none.
++bool Presenter::Impl::ShowPending() {
++	if (pending.frame == nullptr) {
++		return false;
++	}
++	if (layers[0].frame != nullptr) {
++		frames.Release(layers[0].frame);
++	}
++	layers[0] = pending;
++	pending   = {};
++	return true;
++}
++
++// Every picture of the game is shown, with one refresh of delay; a refresh without one gets a
++// picture drawn from its two neighbours. A game at 60 FPS leaves no refresh free.
++void Presenter::Impl::PresentMain(const Layer& layer) {
++	const auto now   = std::chrono::steady_clock::now();
++	const auto gap   = now - last_main;
++	last_main        = now;
++	auto& older      = layers[0];
++	main_count++;
++	LogGenerated();
++	if (ShowPending()) {
++		pending = layer;
++		Present();
++		return;
++	}
++	// After a long wait (loading, a menu) the two pictures have nothing in common.
++	const bool usable = older.frame != nullptr && !older.frame->blank && !layer.frame->blank &&
++	                    older.frame->image.extent == layer.frame->image.extent &&
++	                    older.frame->image.format == layer.frame->image.format &&
++	                    older.frame->source_flags == layer.frame->source_flags &&
++	                    (layer.frame->source_flags & 4u) == 0 && gap < std::chrono::milliseconds(90);
++	auto* extra = usable ? Generate(*older.frame, *layer.frame) : nullptr;
++	pending     = layer;
++	if (extra == nullptr) {
++		ShowPending();
++	}
++	Present(extra);
++}
++
++Presenter::Frame* Presenter::Impl::Generate(Presenter::Frame& older, Presenter::Frame& newer) {
++	auto&      graphics = window.graphic_ctx;
++	const auto format   = older.image.format;
++	const auto extent =
++	    vk::Extent2D {older.image.extent.width, older.image.extent.height};
++	if (!(graphics.GetFormatProperties(format).optimalTilingFeatures &
++	      vk::FormatFeatureFlagBits::eStorageImage)) {
++		static bool logged = false;
++		if (!logged) {
++			logged = true;
++			std::printf("frame-generation: no storage images of format %d\n", static_cast<int>(format));
++		}
++		return nullptr;
++	}
++	if (generated.image.extent.width != extent.width ||
++	    generated.image.extent.height != extent.height || generated.image.format != format) {
++		present_scheduler.Wait(present_scheduler.CurrentTick() - 1);
++	}
++	generated.Configure(graphics, extent, format, vk::ImageUsageFlagBits::eStorage);
++	generated.source_flags = newer.source_flags;
++
++	auto command = present_scheduler.BeginCommand().Handle();
++	older.Transit(command, vk::ImageLayout::eShaderReadOnlyOptimal, vk::AccessFlagBits2::eShaderRead);
++	newer.Transit(command, vk::ImageLayout::eShaderReadOnlyOptimal, vk::AccessFlagBits2::eShaderRead);
++	generated.Transit(command, vk::ImageLayout::eGeneral, vk::AccessFlagBits2::eShaderWrite);
++	generator.Record(command, older.View(graphics.device), newer.View(graphics.device),
++	                 generated.View(graphics.device), extent);
++	const auto tick    = present_scheduler.Submit();
++	older.present_tick = tick;
++	newer.present_tick = tick;
++	generated_count++;
++	return &generated;
++}
++
++void Presenter::Impl::LogGenerated() {
++	const auto seconds = std::chrono::duration<double>(last_main - generated_log).count();
++	if (seconds < 10.0) {
++		return;
++	}
++	if (seconds < 20.0) {
++		// Like the fps-log line: also in EmuFive's log, which leaves LOGF out.
++		std::printf("frame-generation: %.1f pictures/s from the game, %.1f extra\n",
++		            main_count / seconds, generated_count / seconds);
++		std::fflush(stdout);
++	}
++	generated_log   = last_main;
++	main_count      = 0;
++	generated_count = 0;
++}
++
+ void Presenter::ClearLayer(int bus) {
+ 	if (static_cast<size_t>(bus) >= m_impl->layers.size()) {
+ 		return;
+ 	}
+ 	Common::LockGuard lock(m_impl->present_mutex);
++	if (bus == 0) {
++		m_impl->ShowPending();
++	}
+ 	auto& layer = m_impl->layers[bus];
+ 	if (layer.frame != nullptr) {
+ 		m_impl->frames.Release(layer.frame);
+@@ -1073,7 +1224,7 @@ void Presenter::ClearLayer(int bus) {
+ 	}
+ }
+ 
+-void Presenter::Impl::Present() {
++void Presenter::Impl::Present(Presenter::Frame* instead) {
+ 	KYTY_PROFILER_FUNCTION();
+ 	using Common::DebugCounters::Counter;
+ 	using Common::DebugCounters::ScopedTimer;
+@@ -1108,14 +1259,15 @@ void Presenter::Impl::Present() {
+ 			return (overlay_visual.active || PerformanceOverlayEnabled() || FpsCounterEnabled()) &&
+ 			       swapchain.PrepareSystemOverlay();
+ 		}();
+-		swapchain.RecordPresentCommands(command, layers[0].frame, layers[1],
+-		                                draw_system_overlay);
++		swapchain.RecordPresentCommands(command, instead != nullptr ? instead : layers[0].frame,
++		                                layers[1], draw_system_overlay);
+ 		const auto tick = swapchain.Submit(present_scheduler);
+ 		for (const auto& layer: layers) {
+ 			if (layer.frame != nullptr) {
+ 				layer.frame->present_tick = tick;
+ 			}
+ 		}
++		generated.present_tick = tick;
+ 		status = swapchain.Present();
+ 		if (status != Swapchain::Status::Success) {
+ 			RecoverSwapchain(status);
+@@ -1124,6 +1276,7 @@ void Presenter::Impl::Present() {
+ 
+ 		presented_overlay_revision.store(overlay_visual.revision, std::memory_order_release);
+ 		window.loop.presented_frames.fetch_add(1, std::memory_order_relaxed);
++		PerformanceOverlayRecordPresent();
+ 		return;
+ 	}
+ 	LOGF("Vulkan presentation retry exhausted; dropping frame\n");

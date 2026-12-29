@@ -3257,6 +3257,9 @@ class GameMenu(RowList):
             if key == "output_1080p" and not settings:
                 continue        # Picture sharpness has it.
             rows.append(Row("toggle", label, entry.get(key, False), ok=lambda k=key: self.flip(k)))
+            if key == "frame_generation":
+                rows.append(Row("info", "Draws an extra picture between every two of the game: smoother, "
+                                        "not faster. Best for games with 25 to 50 FPS."))
         for key, label, _ in store.SPEED_OPTIONS:
             rows.append(Row("toggle", label, h.games_store.speed(g.key, g.title_id, h.settings, key),
                             ok=lambda k=key: self.flip_speed(k)))
