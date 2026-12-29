@@ -3102,67 +3102,25 @@ class AboutPage(Modal):
 
     def __init__(self, home):
         super().__init__(home)
-        version = system.read_first("/etc/ps5-on-ps4-release") or "unknown"
-        kyty = system.read_first("/opt/kytyps5/VERSION").replace("KytyPS5 ", "").split(",")[0] or "unknown"
+        version = system.read_first("/etc/ps5-on-ps4-version") or "unknown"
+        kyty = system.read_first("/opt/kytyps5/VERSION").replace("KytyPS5 ", "").split(",")[0].split("+")[0] or "unknown"
         self.art = about.AboutArt((version, kyty))
+        self.dt = 0.0
 
     def act(self, action):
         if action in (BACK, OK, GUIDE):
             self.home.sounds.play("back")
             self.close()
 
-    def author_picture(self, size):
-        """The author's GitHub picture (about.AboutArt loads it once), round; None while it loads."""
-        art = self.art
-        art._load_avatar(self.home.network.online())
-        if art.avatar is None:
-            return None
-        key = (id(art.avatar), size)
-        if getattr(self, "picture_key", None) != key:
-            picture = pygame.transform.smoothscale(art.avatar.convert_alpha(), (size, size))
-            picture.blit(ui.circle_mask(size), (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-            self.picture, self.picture_key = picture, key
-        return self.picture
+    def update(self, dt):
+        super().update(dt)
+        self.dt = dt
 
     def draw(self, c):
-        accent = ui.ACCENT
-        draw_luxe_cover(c, 250)
-        rise = (1 - ease_out(self.appear)) * 12
-        cx = ui.W / 2
-        c.text(i18n.upper("About"), 13, cx, 40 - rise, accent, True, "midtop")
-        c.text("EmuFive", 46, cx, 60 - rise, WHITE, True, "midtop")
-        c.text("PS5 games on a PS4", 16, cx, 120 - rise, SOFT, False, "midtop")
-        c.rect(accent, cx - 22, 152 - rise, 44, 3, 1)
-        # The author.
-        x0, y0, w = cx - 400, 186 - rise, 800
-        c.rect(LUXE_CARD, x0, y0, w, 150, 18)
-        c.rect(luxe_line(), x0, y0, w, 150, 18, 1)
-        ax, ay = x0 + 96, y0 + 75
-        c.circle(LUXE_INK, ax, ay, 56)
-        c.circle(accent, ax, ay, 53, 2)
-        picture = self.author_picture(px(96))
-        if picture is not None:
-            c.s.blit(picture, picture.get_rect(center=(px(ax), px(ay))))
-        else:
-            c.circle(ui.mix(LUXE_INK, accent, 0.3), ax, ay, 48)
-            c.text("B", 40, ax, ay, WHITE, True, "center")
-        tx = x0 + 180
-        c.text(i18n.upper("Created by"), 12, tx, y0 + 30, accent, True)
-        c.text("Chokri Hammedi", 28, tx, y0 + 48, WHITE, True)
-        c.text("blue0x1   ·   github.com/blue0x1", 16, tx, y0 + 92, SOFT)
-        # The credits.
-        cy = y0 + 172
-        c.text(i18n.upper("Thanks to"), 12, x0 + 4, cy, accent, True)
-        for i, (name, what) in enumerate(about.CREDITS):
-            col, row = i % 4, i // 4         # 4 columns: 3 rows above the version line.
-            x = x0 + 4 + col * (w / 4)
-            y = cy + 30 + row * 58
-            c.circle(accent, x + 4, y + 11, 3)
-            c.text(c.t.fit(name, 17, w / 4 - 26, True), 17, x + 18, y, WHITE, True)
-            c.text(c.t.fit(what, 14, w / 4 - 26), 14, x + 18, y + 24, SOFT)
-        version, kyty = self.art.versions
-        c.line(luxe_line(), x0, 610 - rise, x0 + w, 610 - rise, 1)
-        c.text(f"Version {version}   ·   KytyPS5 {kyty}", 13, cx, 624 - rise, DIM, False, "midtop")
+        h = self.home
+        # Messages and pages over this one draw anywhere: then the whole page is drawn again.
+        over = h.modals[-1] is not self or h.overscan or h.fade_out is not None or h.t < h.toast_until + 0.5
+        self.art.draw(c, self.dt, h.network.online(), whole=bool(over))
 
     def hints(self):
         return [("circle", "Back")]
@@ -6642,7 +6600,7 @@ class Home:
         for modal in self.modals[max(0, cover):]:
             modal.draw(c)
         if self.settings["hints"]:
-            if self.modals and isinstance(self.modals[-1], (ShareView, MediaViewer)):
+            if self.modals and isinstance(self.modals[-1], (ShareView, MediaViewer, AboutPage)):
                 # Over a dark picture in every theme: light hints.
                 ui.draw_hints(c, self.modals[-1].hints(), soft=ART_SOFT, dim=ART_SOFT)
             elif self.modals:
@@ -7750,6 +7708,8 @@ class Home:
             elif getattr(self, "shine_tile", None) is not None and self.focus == "tiles" and not self.modals \
                     and not self.quick and not self.saver_on and idle < 600:
                 self.clock.tick(40)     # The chosen tile's outline turns: smooth enough at 40.
+            elif self.modals and isinstance(self.modals[-1], AboutPage) and not self.saver_on and idle < 600:
+                self.clock.tick(40)     # Its sparks drift: only small parts are drawn.
             else:
                 self.clock.tick(5 if self.saver_on else 20 if idle < 60 else 10)
 
