@@ -40,20 +40,20 @@ LAST_SHADERS = os.path.join(RUNTIME, "ps5-last-shaders")
 BROWSER_APP = os.path.join(RUNTIME, "ps5-browser-app")   # Media's app for the next browser start.
 
 
-def run(args, timeout=20, root=False, text_input=None):
+def run(args, timeout=20, root=False, text_input=None, stdin=None):
     """Runs a command: (exit code, output, errors). root: through sudo -n (allowed commands only)."""
     command = (["sudo", "-n"] if root else []) + list(args)
     try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=timeout,
-                              input=text_input)
+        source = {"stdin": stdin} if stdin is not None else {"input": text_input}
+        done = subprocess.run(command, capture_output=True, text=True, timeout=timeout, **source)
         return done.returncode, done.stdout, done.stderr
     except (OSError, subprocess.TimeoutExpired) as error:
         return 1, "", str(error)
 
 
-def admin(*args, timeout=30):
+def admin(*args, timeout=30, stdin=None):
     """ps5-admin, the root helper (sudoers allows it without a password)."""
-    return run([ADMIN, *args], timeout=timeout, root=True)
+    return run([ADMIN, *args], timeout=timeout, root=True, stdin=stdin)
 
 
 # --------------------------------------------------------------------------------------------
@@ -113,7 +113,7 @@ def find_games(folder):
             games.append(path)
         elif entry.lower().endswith(".exfat") and os.path.isfile(path):
             games += IMAGES.games(path)
-        elif os.path.isdir(path) and not path.startswith(PC_MOUNT):    # PS5/PPSA01234/PPSA01234.exfat.
+        elif os.path.isdir(path):    # PS5/PPSA01234/PPSA01234.exfat.
             try:
                 inside = sorted(os.listdir(path), key=str.lower)
             except OSError:
@@ -129,7 +129,7 @@ class Images:
     FOLDER; that takes a moment on a slow drive, so it is done in the background and the game is
     in the list at the next look."""
     FOLDER = "/run/ps5-images"
-    PLACES = ("/media/ps5-usb/", "/media/ps4-drive/", "/home/ps5/PS5/")
+    PLACES = ("/media/ps5-usb/", "/media/ps4-drive/", "/home/ps5/PS5/", PC_MOUNT + "/")
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -153,7 +153,7 @@ class Images:
             return [os.path.join(folder, n) for n in names
                     if os.path.isfile(os.path.join(folder, n, "eboot.bin"))]
         if not os.path.realpath(path).startswith(self.PLACES):
-            return []               # A PC share: the kernel cannot open a file on it as a disk.
+            return []
         try:
             info = os.stat(path)
         except OSError:
@@ -168,7 +168,15 @@ class Images:
         return []
 
     def _open(self, path, stamp):
-        code, _, err = admin("image", "mount", path, timeout=60)
+        if os.path.realpath(path).startswith(PC_MOUNT + "/"):
+            # Root cannot read the share: the file is opened here and handed over.
+            try:
+                with open(path, "rb") as f:
+                    code, _, err = admin("image", "pc", timeout=60, stdin=f)
+            except OSError as error:
+                code, err = 1, str(error)
+        else:
+            code, _, err = admin("image", "mount", path, timeout=60)
         with self.lock:
             self.opening.discard(path)
             if code == 0:
@@ -478,7 +486,14 @@ class PcShare:
     def _mounted(self):
         return self.test_dir is not None or os.path.ismount(self.mount)
 
+    def _close_images(self):
+        """Closes the .exfat games of the share, so they are opened again on the new connection. One
+        that is being played stays open."""
+        if self.test_dir is None and glob.glob(os.path.join(Images.FOLDER, "*.path")):
+            admin("image", "drop", self.mount)
+
     def _unmount(self):
+        self._close_images()
         if self.test_dir is None and os.path.ismount(self.mount):
             run(["fusermount", "-u", "-z", self.mount], timeout=20)
 
@@ -525,6 +540,7 @@ class PcShare:
         return None, [known.get(p) or Game(p, "PC", label) for p in paths]
 
     def _loop(self):
+        lost = False
         while True:
             with self.lock:
                 restart, self.restart = self.restart, False
@@ -543,8 +559,12 @@ class PcShare:
                 if error is None:
                     error, games = self._list(s)
                     if error is None:
+                        if lost:            # The PC is back: files opened before give only errors.
+                            lost = False
+                            self._close_images()
                         self._set("connected", "", games)
                     else:
+                        lost = True
                         self._set("error", error, [])
                 else:
                     self._set("error", error, [])

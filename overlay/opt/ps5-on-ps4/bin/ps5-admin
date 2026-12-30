@@ -8,6 +8,7 @@
 #   ps5-admin settime "YYYY-MM-DD HH:MM"   set the date and time by hand (turns automatic off)
 #   ps5-admin eject                 unmount the USB drive so it can be unplugged
 #   ps5-admin image mount FILE      open a game kept as one .exfat file (ps5-image)
+#   ps5-admin image pc < FILE       the same for a file in a PC's shared folder (ps5-image-pc)
 #   ps5-admin image drop FILE       close it
 #   ps5-admin free-memory           after a game: memory ready for the next one (ps5-free-memory)
 #   ps5-admin reboot                restart the PS4
@@ -64,7 +65,8 @@ eject)
 image)
     case "${2:-}" in
     mount|drop) exec /opt/ps5-on-ps4/bin/ps5-image "$2" "${3:-}" ;;
-    *) die "image mount|drop FILE" ;;
+    pc) exec /opt/ps5-on-ps4/bin/ps5-image-pc ;;
+    *) die "image mount|drop FILE, or image pc < FILE" ;;
     esac
     ;;
 free-memory)

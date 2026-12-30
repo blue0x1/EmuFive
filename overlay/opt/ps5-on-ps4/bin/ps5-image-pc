@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 Chokri Hammedi (blue0x1) <https://github.com/blue0x1>
+# Opens a PS5 game kept as one .exfat file on a PC's shared folder, read-only, at
+# /run/ps5-images/<id> like ps5-image does. Run as root by ps5-admin, with the file as its input:
+#   ps5-admin image pc < FILE
+# The share (smbnetfs) belongs to the ps5 user and gives root nothing, not even a file's size. So
+# the home screen opens the file, and the loop device is set up here as the ps5 user.
+import fcntl
+import hashlib
+import os
+import stat
+import struct
+import subprocess
+import sys
+
+IMAGES = "/run/ps5-images"
+SHARES = "/home/ps5/.pc-share/"
+USER = 1000
+LOOP_CONFIGURE, LOOP_CTL_GET_FREE = 0x4C0A, 0x4C82
+READ_ONLY, AUTOCLEAR = 1, 4
+
+
+def die(text):
+    print(text, file=sys.stderr)
+    sys.exit(1)
+
+
+def as_user(loop):
+    """In a child process, for good the ps5 user: checks the file and makes it the loop device."""
+    os.setgroups([])
+    os.setresgid(USER, USER, USER)
+    os.setresuid(USER, USER, USER)
+    info = os.fstat(0)
+    head = os.pread(0, 512, 0)
+    if not stat.S_ISREG(info.st_mode) or len(head) < 512 or head[3:11] != b"EXFAT   " or not 9 <= head[108] <= 12:
+        die("Not an exFAT image.")
+    # The size the file system says it has: a copy that is not finished is smaller.
+    if info.st_size < struct.unpack_from("<Q", head, 72)[0] << head[108]:
+        die("The file is not complete, copy it again.")
+    config = bytearray(304)                     # struct loop_config, with loop_info64 at 8
+    struct.pack_into("<II", config, 0, 0, 1 << head[108])
+    struct.pack_into("<I", config, 8 + 52, READ_ONLY | AUTOCLEAR)
+    fcntl.ioctl(loop, LOOP_CONFIGURE, bytes(config))
+
+
+def main():
+    path = os.readlink("/proc/self/fd/0")
+    if not path.startswith(SHARES) or not path.lower().endswith(".exfat"):
+        die("Not an .exfat file in a PC's shared folder.")
+    folder = os.path.join(IMAGES, hashlib.sha1(os.fsencode(path)).hexdigest()[:16])
+    if os.path.ismount(folder):
+        print(folder)
+        return
+    control = os.open("/dev/loop-control", os.O_RDWR)
+    for _ in range(5):                          # Another one can take the free device first.
+        device = f"/dev/loop{fcntl.ioctl(control, LOOP_CTL_GET_FREE)}"
+        loop = os.open(device, os.O_RDONLY)     # Kept open: the device goes with its last user.
+        child = os.fork()
+        if child == 0:
+            try:
+                as_user(loop)
+            except OSError as error:
+                if error.errno == 16:           # EBUSY
+                    os._exit(2)
+                print(f"The image could not be opened: {error.strerror}", file=sys.stderr, flush=True)
+                os._exit(1)
+            except SystemExit:
+                sys.stderr.flush()
+                os._exit(1)
+            os._exit(0)
+        code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+        if code == 0:
+            break
+        os.close(loop)
+        if code != 2:
+            sys.exit(1)
+    else:
+        die("No loop device is free.")
+    os.makedirs(folder, exist_ok=True)
+    with open(folder + ".path", "wb") as f:
+        f.write(os.fsencode(path))
+    done = subprocess.run(["/usr/bin/mount", "-t", "exfat", "-o",
+                           f"ro,nosuid,nodev,uid={USER},gid={USER},fmask=0022,dmask=0022", device, folder],
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if done.returncode != 0:
+        os.rmdir(folder)
+        os.remove(folder + ".path")
+        die("The image could not be opened.")
+    print(folder)
+
+
+main()
