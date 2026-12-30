@@ -1,0 +1,1043 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 06:13:21 +0300
+Subject: [PATCH] graphics: a second core prepares the draws (KYTY_DRAW_THREAD)
+
+Between two commands that synchronize, a front thread reads the register and draw
+commands and finds each draw's programs and descriptors. The GPU thread executes the
+draws from the copies it is handed. Anything unusual ends the run and is done as before.
+
+It wakes only for four draws or more, and runs on a core that shares the cache of the
+GPU thread's. DREDGE on a PS4 Pro: 31.9 to 34.1 FPS in views with over 700 draws, no
+difference in light ones. Off unless the variable is set.
+---
+ src/common/threads.cpp                        |  27 +++
+ src/common/threads.h                          |   2 +
+ .../command_processor/commandProcessor.h      |  11 +
+ src/graphics/guest_gpu/drawFront.cpp          | 170 ++++++++++++++
+ src/graphics/guest_gpu/drawFront.h            | 118 ++++++++++
+ src/graphics/guest_gpu/graphicsRun.cpp        | 218 +++++++++++++++++-
+ .../renderer/pipeline/pipelineCache.cpp       |  94 +++++++-
+ .../renderer/pipeline/pipelineCache.h         |  16 ++
+ src/graphics/host_gpu/renderer/render.h       |  13 +-
+ src/graphics/host_gpu/renderer/renderDraw.cpp |  47 +++-
+ 10 files changed, 692 insertions(+), 24 deletions(-)
+ create mode 100644 src/graphics/guest_gpu/drawFront.cpp
+ create mode 100644 src/graphics/guest_gpu/drawFront.h
+
+diff --git a/src/common/threads.cpp b/src/common/threads.cpp
+index d789193c..c5c99e3e 100644
+--- a/src/common/threads.cpp
++++ b/src/common/threads.cpp
+@@ -239,6 +239,33 @@ int Thread::ReserveCoreForCurrentThread() {
+ }
+ 
+ #ifdef __linux__
++void Thread::LeaveReservedCore() {
++	if (const auto& core = GetCoreReservation(); core.first >= 0) {
++		cpu_set_t others {};
++		CPU_XOR(&others, &core.allowed, &core.cpus);
++		// The cores that share the reserved one's second-level cache, when it has any: what the two
++		// threads hand each other is much slower between the PS4's two groups of four cores.
++		cpu_set_t     near {};
++		std::ifstream list("/sys/devices/system/cpu/cpu" + std::to_string(core.first) +
++		                   "/cache/index2/shared_cpu_list");
++		for (int first = 0; list >> first;) {
++			int last = first;
++			if (list.peek() == '-') {
++				list.ignore();
++				list >> last;
++			}
++			for (int cpu = std::max(first, 0); cpu <= last && cpu < CPU_SETSIZE; cpu++) {
++				CPU_SET(cpu, &near);
++			}
++			list.ignore(); // The comma.
++		}
++		CPU_AND(&near, &near, &others);
++		if (sched_setaffinity(0, sizeof(near), CPU_COUNT(&near) != 0 ? &near : &others) != 0) {
++			sched_setaffinity(0, sizeof(others), &others);
++		}
++	}
++}
++
+ void Thread::RestoreProcessAffinity() {
+ 	if (const auto& core = GetCoreReservation(); core.first >= 0) {
+ 		sched_setaffinity(0, sizeof(core.allowed), &core.allowed);
+diff --git a/src/common/threads.h b/src/common/threads.h
+index 7fc87252..80c1372a 100644
+--- a/src/common/threads.h
++++ b/src/common/threads.h
+@@ -26,6 +26,8 @@ int ReserveCoreForCurrentThread();
+ #ifdef __linux__
+ // Gives the calling thread the affinity the process started with, which exec keeps.
+ void RestoreProcessAffinity();
++// A thread started by the one on the reserved core inherits that core only: this undoes it.
++void LeaveReservedCore();
+ #endif
+ 
+ } // namespace Thread
+diff --git a/src/graphics/guest_gpu/command_processor/commandProcessor.h b/src/graphics/guest_gpu/command_processor/commandProcessor.h
+index f728d43d..cb08af3b 100644
+--- a/src/graphics/guest_gpu/command_processor/commandProcessor.h
++++ b/src/graphics/guest_gpu/command_processor/commandProcessor.h
+@@ -33,6 +33,8 @@ struct IndirectDrawRegisters {
+ 	uint32_t draw_index;
+ };
+ 
++class DrawFront;
++
+ class Pm4Execution {
+ public:
+ 	[[nodiscard]] bool MadeProgress() const noexcept { return m_made_progress; }
+@@ -119,9 +121,17 @@ public:
+ 
+ 	[[nodiscard]] bool IsAsyncComputeQueue() const { return m_interrupt_event_id >= 0x20; }
+ 
++	// Front thread: reads commands until one is not for it (see DrawFront).
++	void RunFront(DrawFront& front);
++
+ private:
+ 	void ProcessPm4(Pm4Execution& execution);
+ 	void SuspendPm4();
++	// GPU thread: executes the draws of a run while the front thread reads it. Returns the offset
++	// of the first command that is left.
++	uint32_t RunDraws(std::span<const uint32_t> commands, uint32_t offset);
++	// Front thread: hands a draw over, or stops the run.
++	void PrepareAhead(const DrawIndexArgs* index_args, const DrawAutoArgs* auto_args);
+ 	void                CountDraw();
+ 	uint32_t            NumInstances();
+ 	const void*         IndexAddress(uint32_t first_index) const;
+@@ -129,6 +139,7 @@ private:
+ 	CommandBuffer&      CurrentBuffer() { return GetScheduler().Current(); }
+ 
+ 	RenderContext& m_renderer;
++	DrawFront*     m_front = nullptr; // During a run.
+ 	HW::Context    m_ctx;
+ 	std::optional<HW::Context> m_saved_ctx;
+ 	HW::UserConfig m_ucfg;
+diff --git a/src/graphics/guest_gpu/drawFront.cpp b/src/graphics/guest_gpu/drawFront.cpp
+new file mode 100644
+index 00000000..36f5f746
+--- /dev/null
++++ b/src/graphics/guest_gpu/drawFront.cpp
+@@ -0,0 +1,170 @@
++#include "graphics/guest_gpu/drawFront.h"
++
++#include "common/threads.h"
++#include "graphics/guest_gpu/command_processor/commandProcessor.h"
++
++#include <algorithm>
++#include <cstddef>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++#include <type_traits>
++
++#if defined(__linux__)
++#include <pthread.h>
++#endif
++
++namespace Libs::Graphics {
++
++namespace {
++
++uint32_t EnabledAtStart() {
++	const char* value = std::getenv("KYTY_DRAW_THREAD");
++	return value != nullptr && *value != 0 && std::string(value) != "0" ? 1u : 0u;
++}
++
++// Waits a few microseconds before sleeping: a run's draws follow each other closely.
++template <typename Ready>
++bool Spin(Ready&& ready, uint32_t rounds) {
++	for (uint32_t i = 0; i < rounds; i++) {
++		if (ready()) {
++			return true;
++		}
++		__builtin_ia32_pause();
++	}
++	return ready();
++}
++
++} // namespace
++
++std::atomic<uint32_t> DrawFront::g_enabled {EnabledAtStart()};
++
++DrawFront::DrawFront(): m_thread([this] { Run(); }) {
++#if defined(__linux__)
++	pthread_setname_np(m_thread.native_handle(), "DrawFront");
++#endif
++}
++
++DrawFront::~DrawFront() {
++	m_exit.store(true, std::memory_order_relaxed);
++	m_awake.store(1, std::memory_order_release);
++	m_awake.notify_one();
++	m_thread.join();
++}
++
++void DrawFront::Start(CommandProcessor& cp, std::span<const uint32_t> commands, uint32_t offset) {
++	m_cp       = &cp;
++	m_commands = commands;
++	m_offset   = offset;
++	m_stop     = false;
++	m_drain    = false;
++	m_dirty    = All; // The GPU thread changed registers since the last run.
++	m_started.fetch_add(1, std::memory_order_seq_cst);
++	// It may have gone to sleep since Ready().
++	if (m_awake.load(std::memory_order_seq_cst) == 0) {
++		(void)Ready();
++	}
++}
++
++DrawFront::Job* DrawFront::Front() {
++	const auto popped = m_popped.load(std::memory_order_relaxed);
++	if (m_pushed.load(std::memory_order_acquire) == popped) {
++		return nullptr;
++	}
++	return &(*m_jobs)[popped % Jobs];
++}
++
++void DrawFront::Pop() {
++	m_popped.fetch_add(1, std::memory_order_release);
++	m_popped.notify_one();
++}
++
++bool DrawFront::Finished() const {
++	// The end is read first: every draw of the run was pushed before it.
++	return m_ended.load(std::memory_order_acquire) == m_started.load(std::memory_order_relaxed) &&
++	       m_pushed.load(std::memory_order_acquire) == m_popped.load(std::memory_order_relaxed);
++}
++
++DrawFront::Job& DrawFront::Next() {
++	const auto pushed = m_pushed.load(std::memory_order_relaxed);
++	const auto free   = [&] { return pushed - m_popped.load(std::memory_order_acquire) < Jobs; };
++	if (!Spin(free, 200)) {
++		for (auto popped = m_popped.load(std::memory_order_acquire); pushed - popped >= Jobs;
++		     popped      = m_popped.load(std::memory_order_acquire)) {
++			m_popped.wait(popped, std::memory_order_acquire);
++		}
++	}
++	return (*m_jobs)[pushed % Jobs];
++}
++
++void DrawFront::Push(HW::Context& registers, HW::UserConfig& user_config, HW::Shader& shaders) {
++	auto& job       = (*m_jobs)[m_pushed.load(std::memory_order_relaxed) % Jobs];
++	job.registers   = (m_dirty & Registers) != 0 ? m_registers.Take(registers) : m_registers.Last();
++	job.user_config = (m_dirty & UserConfig) != 0 ? m_user_config.Take(user_config)
++	                                              : m_user_config.Last();
++	job.shaders     = (m_dirty & Shaders) != 0 ? m_shaders.Take(shaders) : m_shaders.Last();
++	m_dirty         = 0;
++	m_pushed.fetch_add(1, std::memory_order_release);
++}
++
++void DrawFront::CopyState(DrawRenderState& to, const DrawRenderState& state) {
++	const auto& from = state.vertex_info[0];
++	auto&       info = to.vertex_info[0];
++	static_assert(std::is_trivially_copyable_v<ShaderVertexInputInfo>);
++	std::copy_n(from.resources, from.resources_num, info.resources);
++	std::copy_n(from.resources_dst, from.resources_num, info.resources_dst);
++	std::copy_n(from.buffers, from.buffers_num, info.buffers);
++	// Everything after the three arrays.
++	constexpr auto rest = offsetof(ShaderVertexInputInfo, stage);
++	std::memcpy(reinterpret_cast<uint8_t*>(&info) + rest,
++	            reinterpret_cast<const uint8_t*>(&from) + rest, sizeof(info) - rest);
++	// The front thread leaves tessellation, the only user of the other two stages, to the GPU
++	// thread, so they stay empty.
++	to.mrt_mask                 = state.mrt_mask;
++	to.topology                 = state.topology;
++	to.primitive_restart_enable = state.primitive_restart_enable;
++	to.ps_active                = state.ps_active;
++	to.ps_input_info            = state.ps_input_info;
++	to.indirect_offsets         = state.indirect_offsets;
++	to.indirect_draw            = state.indirect_draw;
++}
++
++bool DrawFront::Ready() {
++	auto awake = m_awake.load(std::memory_order_acquire);
++	if (awake == 0) {
++		if (m_awake.compare_exchange_strong(awake, 1, std::memory_order_acq_rel)) {
++			m_awake.notify_one();
++			return false;
++		}
++	}
++	return awake == 2;
++}
++
++void DrawFront::Run() {
++#if defined(__linux__)
++	Common::Thread::LeaveReservedCore(); // Started by the GPU thread, which has a core of its own.
++#endif
++	uint32_t seen = 0;
++	while (!m_exit.load(std::memory_order_relaxed)) {
++		// The runs of a frame follow each other: awake for a moment after each.
++		constexpr uint32_t Rounds = 4000;
++		if (!Spin([&] { return m_started.load(std::memory_order_acquire) != seen; }, Rounds)) {
++			// A run that starts right now saw the thread awake, so look once more.
++			m_awake.store(0, std::memory_order_seq_cst);
++			if (m_started.load(std::memory_order_seq_cst) == seen) {
++				m_awake.wait(0, std::memory_order_acquire);
++				m_awake.store(2, std::memory_order_release);
++				continue;
++			}
++			m_awake.store(2, std::memory_order_release);
++		}
++		seen++;
++		if (m_exit.load(std::memory_order_relaxed)) {
++			return;
++		}
++		m_cp->RunFront(*this);
++		m_ended.store(seen, std::memory_order_release);
++	}
++}
++
++} // namespace Libs::Graphics
+diff --git a/src/graphics/guest_gpu/drawFront.h b/src/graphics/guest_gpu/drawFront.h
+new file mode 100644
+index 00000000..176a2994
+--- /dev/null
++++ b/src/graphics/guest_gpu/drawFront.h
+@@ -0,0 +1,118 @@
++#ifndef EMULATOR_GRAPHICS_GUEST_GPU_DRAWFRONT_H_
++#define EMULATOR_GRAPHICS_GUEST_GPU_DRAWFRONT_H_
++
++#include "graphics/guest_gpu/hardwareContext.h"
++#include "graphics/host_gpu/renderer/pipeline/pipelineCache.h"
++#include "graphics/host_gpu/renderer/render.h"
++
++#include <array>
++#include <atomic>
++#include <cstdint>
++#include <memory>
++#include <span>
++#include <thread>
++
++// EmuFive (KYTY_DRAW_THREAD): a second core works on the draws of the GPU thread.
++//
++// Between two commands that synchronize, the guest cannot change what its draws read (a "draw
++// window"). For such a run of register and draw commands the front thread reads the commands, keeps
++// the registers and finds each draw's programs and descriptors. The GPU thread meanwhile executes
++// the draws, in order, from the copies it is handed. The caches, the scheduler and the requests of
++// guest threads stay with the GPU thread. A command or draw that needs more than that ends the run,
++// and the GPU thread does it as before, with the front thread idle.
++namespace Libs::Graphics {
++
++class CommandProcessor;
++
++class DrawFront {
++public:
++	static constexpr uint32_t Jobs      = 32;
++	static constexpr uint32_t Snapshots = Jobs + 2; // One more than the jobs that can refer to one.
++
++	enum Dirty : uint32_t { Registers = 1, UserConfig = 2, Shaders = 4, All = 7 };
++
++	struct Job {
++		DrawRenderState                                       state;
++		std::array<ShaderRecompiler::IR::ResourceSnapshot, 2> resources;
++		HW::Context*                                          registers   = nullptr;
++		HW::UserConfig*                                       user_config = nullptr;
++		HW::Shader*                                           shaders     = nullptr;
++		bool                                                  indexed     = false;
++		DrawIndexArgs                                         index_args;
++		DrawAutoArgs                                          auto_args;
++	};
++
++	DrawFront();
++	~DrawFront();
++	DrawFront(const DrawFront&)            = delete;
++	DrawFront& operator=(const DrawFront&) = delete;
++
++	// 0: off. The live switch for comparing in one scene.
++	static std::atomic<uint32_t> g_enabled;
++
++	// The commands from `offset` that the front thread may read, going by their headers alone.
++	struct Ahead {
++		uint32_t end   = 0;
++		uint32_t draws = 0;
++	};
++	[[nodiscard]] static Ahead LookAhead(std::span<const uint32_t> commands, uint32_t offset);
++
++	// GPU thread: whether the front thread is awake. If not it is woken, which takes a while; the
++	// GPU thread goes on by itself until then.
++	[[nodiscard]] bool Ready();
++	// GPU thread: starts a run at `offset`.
++	void Start(CommandProcessor& cp, std::span<const uint32_t> commands, uint32_t offset);
++	// GPU thread: the next draw, or nullptr. Finished() is true once there will be no more.
++	[[nodiscard]] Job* Front();
++	void               Pop();
++	[[nodiscard]] bool Finished() const;
++	[[nodiscard]] uint32_t Offset() const { return m_offset; }
++
++	// Front thread: a free job, after waiting for one; Push hands it over.
++	[[nodiscard]] Job& Next();
++	// Copies `state` into a job without the entries it does not use: the other core holds the job's
++	// memory, and taking it over is slow.
++	static void        CopyState(DrawRenderState& to, const DrawRenderState& state);
++	void               Push(HW::Context& registers, HW::UserConfig& user_config, HW::Shader& shaders);
++
++	// Front thread, during a run.
++	std::span<const uint32_t> m_commands;
++	uint32_t                  m_offset = 0;
++	uint32_t                  m_dirty  = All;
++	bool                      m_stop   = false; // The current command is not for this thread.
++	bool                      m_drain  = false; // The GPU writes memory later draws may read.
++	DrawRenderState           m_state;          // The draw being prepared.
++
++private:
++	void Run();
++
++	template <typename T>
++	struct Copies {
++		std::unique_ptr<std::array<T, Snapshots>> items = std::make_unique<std::array<T, Snapshots>>();
++		uint32_t                                  last  = 0;
++		T* Take(const T& value) {
++			last           = (last + 1) % Snapshots;
++			(*items)[last] = value;
++			return &(*items)[last];
++		}
++		T* Last() { return &(*items)[last]; }
++	};
++
++	std::unique_ptr<std::array<Job, Jobs>> m_jobs = std::make_unique<std::array<Job, Jobs>>();
++	Copies<HW::Context>                    m_registers;
++	Copies<HW::UserConfig>                 m_user_config;
++	Copies<HW::Shader>                     m_shaders;
++	CommandProcessor*                      m_cp = nullptr;
++
++	alignas(64) std::atomic<uint32_t> m_started {0};
++	alignas(64) std::atomic<uint32_t> m_ended {0};
++	alignas(64) std::atomic<uint32_t> m_pushed {0};
++	alignas(64) std::atomic<uint32_t> m_popped {0};
++	alignas(64) std::atomic<uint32_t> m_awake {0}; // 0 asleep, 1 waking up, 2 awake.
++	alignas(64) std::atomic<bool> m_exit {false};
++	std::thread m_thread;
++};
++
++} // namespace Libs::Graphics
++
++#endif // EMULATOR_GRAPHICS_GUEST_GPU_DRAWFRONT_H_
+diff --git a/src/graphics/guest_gpu/graphicsRun.cpp b/src/graphics/guest_gpu/graphicsRun.cpp
+index 2092ccf2..a4b37dbf 100644
+--- a/src/graphics/guest_gpu/graphicsRun.cpp
++++ b/src/graphics/guest_gpu/graphicsRun.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/guest_gpu/drawFront.h"
+ #include "graphics/guest_gpu/graphicsRun.h"
+ #include "graphics/host_gpu/renderer/frameTrace.h"
+ 
+@@ -16,6 +17,7 @@
+ #include "graphics/host_gpu/renderer/cache/bufferCache.h"
+ #include "graphics/host_gpu/renderer/debug.h"
+ #include "graphics/host_gpu/renderer/gpuProfile.h"
++#include "graphics/host_gpu/renderer/pipeline/shaderResourceBarrier.h"
+ #include "graphics/host_gpu/renderer/render.h"
+ #include "graphics/host_gpu/renderer/renderContext.h"
+ #include "graphics/host_gpu/renderer/sync.h"
+@@ -765,8 +767,18 @@ void CommandProcessor::SuspendPm4() {
+ 	g_current_execution->m_suspended = true;
+ }
+ 
++// The GPU thread's front thread. It never ends.
++static DrawFront& Front() {
++	static auto& front = *new DrawFront;
++	return front;
++}
++
+ void CommandProcessor::ProcessPm4(Pm4Execution& execution) {
+ 	const bool debug_dump = graphics_debug_dump_enabled();
++	// In this buffer: how far the front thread could read, and up to where it is not asked again.
++	const uint32_t* front_buffer = nullptr;
++	uint32_t        front_until  = 0;
++	uint32_t        serial_until = 0;
+ 	while (!execution.m_buffer_stack.empty()) {
+ 		if (g_gpu_state != nullptr) {
+ 			g_gpu_state->ProcessCommands();
+@@ -782,6 +794,30 @@ void CommandProcessor::ProcessPm4(Pm4Execution& execution) {
+ 			WaitGpuWritesTo(reinterpret_cast<uint64_t>(cursor.commands.data()),
+ 			                cursor.commands.size_bytes());
+ 		}
++		if (DrawFront::g_enabled.load(std::memory_order_relaxed) != 0 &&
++		    (cursor.commands.data() != front_buffer || cursor.offset_dw >= serial_until) &&
++		    !debug_dump && !FrameTrace::Active()) {
++			// Handing over costs more than a few draws.
++			constexpr uint32_t MinDraws = 4;
++			if (cursor.commands.data() != front_buffer || cursor.offset_dw >= front_until) {
++				const auto ahead = DrawFront::LookAhead(cursor.commands, cursor.offset_dw);
++				front_buffer     = cursor.commands.data();
++				front_until      = ahead.end;
++				serial_until     = ahead.draws >= MinDraws ? 0 : ahead.end + 1;
++			}
++			if (serial_until == 0 && Front().Ready()) {
++				// Some draws may be done since the look ahead.
++				if (DrawFront::LookAhead(cursor.commands, cursor.offset_dw).draws >= MinDraws) {
++					const auto end = RunDraws(cursor.commands, cursor.offset_dw);
++					execution.m_made_progress |= end != cursor.offset_dw;
++					cursor.offset_dw = end;
++					front_until      = end;
++					serial_until     = end + 1; // The next command is one the front thread left.
++					continue;
++				}
++				serial_until = front_until + 1;
++			}
++		}
+ 		const auto* const packet        = cursor.commands.data() + cursor.offset_dw;
+ 		const auto        total_dw      = static_cast<uint32_t>(cursor.commands.size());
+ 		const auto        remaining_dw  = total_dw - cursor.offset_dw;
+@@ -850,6 +886,176 @@ void CommandProcessor::ProcessPm4(Pm4Execution& execution) {
+ 	}
+ }
+ 
++namespace {
++
++// What a command changes, plus one; 0: not for the front thread.
++constexpr auto MakeFrontTable() {
++	std::array<uint8_t, 256> table {};
++	for (const uint32_t opcode: {Pm4::IT_NOP, Pm4::IT_INDEX_BASE, Pm4::IT_INDEX_BUFFER_SIZE,
++	                             Pm4::IT_INDEX_TYPE, Pm4::IT_NUM_INSTANCES, Pm4::IT_DRAW_INDEX_2,
++	                             Pm4::IT_DRAW_INDEX_OFFSET_2, Pm4::IT_DRAW_INDEX_AUTO}) {
++		table[opcode] = 1;
++	}
++	for (const uint32_t opcode: {Pm4::IT_SET_CONTEXT_REG, Pm4::IT_SET_CONTEXT_REG_INDIRECT}) {
++		table[opcode] = 1 + DrawFront::Registers;
++	}
++	for (const uint32_t opcode: {Pm4::IT_SET_SH_REG, Pm4::IT_SET_SH_REG_INDIRECT}) {
++		table[opcode] = 1 + DrawFront::Shaders;
++	}
++	for (const uint32_t opcode: {Pm4::IT_SET_UCONFIG_REG, Pm4::IT_SET_UCONFIG_REG_INDEX,
++	                             Pm4::IT_SET_UCONFIG_REG_INDIRECT}) {
++		table[opcode] = 1 + DrawFront::UserConfig;
++	}
++	return table;
++}
++
++constexpr auto g_front_table = MakeFrontTable();
++
++bool IsForFront(const uint32_t* packet) {
++	const auto opcode = (packet[0] >> 8u) & 0xffu;
++	return g_front_table[opcode] != 0 &&
++	       (opcode != Pm4::IT_NOP || KYTY_PM4_R(packet[0]) == Pm4::R_ZERO) &&
++	       // The driver's user data: flips, waits for flips, queue resets.
++	       (opcode != Pm4::IT_SET_UCONFIG_REG || packet[1] != Pm4::SQ_THREAD_TRACE_USERDATA_2);
++}
++
++} // namespace
++
++DrawFront::Ahead DrawFront::LookAhead(std::span<const uint32_t> commands, uint32_t offset) {
++	const auto total_dw = static_cast<uint32_t>(commands.size());
++	Ahead      ahead {.end = offset};
++	while (ahead.end < total_dw) {
++		const auto* packet = commands.data() + ahead.end;
++		if (packet[0] == 0x80000000u || Pm4::PacketSizeDw(packet[0]) == 1u) {
++			ahead.end++;
++			continue;
++		}
++		const auto packet_dw = KYTY_PM4_LEN(packet[0]);
++		if (packet_dw > total_dw - ahead.end || !IsForFront(packet)) {
++			break;
++		}
++		const auto opcode = (packet[0] >> 8u) & 0xffu;
++		ahead.draws += opcode == Pm4::IT_DRAW_INDEX_2 || opcode == Pm4::IT_DRAW_INDEX_OFFSET_2 ||
++		                       opcode == Pm4::IT_DRAW_INDEX_AUTO
++		                   ? 1u
++		                   : 0u;
++		ahead.end += packet_dw;
++	}
++	return ahead;
++}
++
++void CommandProcessor::RunFront(DrawFront& front) {
++	const auto& commands = front.m_commands;
++	const auto  total_dw = static_cast<uint32_t>(commands.size());
++	while (front.m_offset < total_dw) {
++		const auto* packet = commands.data() + front.m_offset;
++		const auto  header = packet[0];
++		if (header == 0x80000000u || Pm4::PacketSizeDw(header) == 1u) {
++			front.m_offset++;
++			continue;
++		}
++		const auto remaining_dw = total_dw - front.m_offset;
++		if (remaining_dw < 2) {
++			return;
++		}
++		if ((header & 1u) != 0 && ShouldSkipPredicatedPackets()) {
++			const auto packet_dw = KYTY_PM4_LEN(header);
++			if (packet_dw > remaining_dw) {
++				return;
++			}
++			front.m_offset += packet_dw;
++			continue;
++		}
++		const auto opcode = (header >> 8u) & 0xffu;
++		const auto change = g_front_table[opcode];
++		if (!IsForFront(packet)) {
++			return;
++		}
++		const auto packet_dw =
++		    g_cp_op_func[opcode](*this, header & ~1u, packet + 1, remaining_dw, total_dw) + 1;
++		EXIT_IF(packet_dw > remaining_dw);
++		if (front.m_stop) {
++			return;
++		}
++		front.m_dirty |= change - 1u;
++		front.m_offset += packet_dw;
++		if (front.m_drain) {
++			return;
++		}
++	}
++}
++
++void CommandProcessor::PrepareAhead(const DrawIndexArgs* index_args,
++                                    const DrawAutoArgs*  auto_args) {
++	auto& front = *m_front;
++	if (index_args != nullptr ? index_args->index_count == 0 || index_args->instance_count == 0
++	                          : auto_args->vertex_count == 0 || auto_args->instance_count == 0) {
++		return;
++	}
++	if (!RenderExecutor::CanPrepareAhead(m_ctx, m_ucfg, m_sh_ctx)) {
++		front.m_stop = true;
++		return;
++	}
++	auto& job = front.Next();
++	front.m_state = {};
++	if (!m_renderer.GetPipelineCache().GetGraphicsProgramsAhead(m_ctx, m_ucfg, m_sh_ctx, front.m_state,
++	                                                            job.resources)) {
++		front.m_stop = true;
++		return;
++	}
++	DrawFront::CopyState(job.state, front.m_state);
++	job.indexed = index_args != nullptr;
++	if (index_args != nullptr) {
++		job.index_args = *index_args;
++	} else {
++		job.auto_args = *auto_args;
++	}
++	const bool writes = HasShaderBufferWrites(job.state.vertex_info[0].stage) ||
++	                    (job.state.ps_active && HasShaderBufferWrites(job.state.ps_input_info.stage));
++	front.Push(m_ctx, m_ucfg, m_sh_ctx);
++	front.m_drain = writes;
++}
++
++uint32_t CommandProcessor::RunDraws(std::span<const uint32_t> commands, uint32_t offset) {
++	auto&            front     = Front();
++	auto&            executor  = m_renderer.GetRenderExecutor();
++	auto&            scheduler = GetScheduler();
++	m_front                    = &front;
++	front.Start(*this, commands, offset);
++	uint32_t idle  = 0;
++	bool     any  = false;
++	while (!front.Finished()) {
++		if (g_gpu_state != nullptr) {
++			g_gpu_state->ProcessCommands();
++		}
++		auto* job = front.Front();
++		if (job == nullptr) {
++			// The front thread may itself wait for a request to this one, so never sleep long.
++			if (++idle < 3000) {
++				__builtin_ia32_pause();
++			} else {
++				std::this_thread::sleep_for(std::chrono::microseconds(20));
++			}
++			continue;
++		}
++		idle = 0;
++		any  = true;
++		CountDraw();
++		scheduler.Begin(*job->registers, *job->user_config, *job->shaders);
++		if (job->indexed) {
++			executor.DrawIndex(CurrentBuffer(), job->index_args, &job->state);
++		} else {
++			executor.DrawAuto(CurrentBuffer(), job->auto_args, &job->state);
++		}
++		front.Pop();
++	}
++	if (any) {
++		scheduler.Begin(m_ctx, m_ucfg, m_sh_ctx);
++	}
++	m_front = nullptr;
++	return front.Offset();
++}
++
+ void CommandProcessor::SetIndexType(uint32_t index_type_and_size) {
+ 	m_index_type_and_size = index_type_and_size & 0x3u;
+ }
+@@ -945,11 +1151,15 @@ void CommandProcessor::CountDraw() {
+ }
+ 
+ void CommandProcessor::DrawIndex(DrawIndexArgs args) {
+-	CountDraw();
+ 	args.index_type_and_size = m_index_type_and_size;
+ 	if (args.instance_count == 0) {
+ 		args.instance_count = NumInstances();
+ 	}
++	if (m_front != nullptr) {
++		PrepareAhead(&args, nullptr);
++		return;
++	}
++	CountDraw();
+ 	m_renderer.GetRenderExecutor().DrawIndex(CurrentBuffer(), args);
+ }
+ 
+@@ -1100,10 +1310,14 @@ void CommandProcessor::DispatchIndirect(uint64_t args_addr, uint32_t mode) {
+ }
+ 
+ void CommandProcessor::DrawIndexAuto(DrawAutoArgs args) {
+-	CountDraw();
+ 	if (args.instance_count == 0) {
+ 		args.instance_count = NumInstances();
+ 	}
++	if (m_front != nullptr) {
++		PrepareAhead(nullptr, &args);
++		return;
++	}
++	CountDraw();
+ 	m_renderer.GetRenderExecutor().DrawAuto(CurrentBuffer(), args);
+ }
+ 
+diff --git a/src/graphics/host_gpu/renderer/pipeline/pipelineCache.cpp b/src/graphics/host_gpu/renderer/pipeline/pipelineCache.cpp
+index 80298056..de3f66d5 100644
+--- a/src/graphics/host_gpu/renderer/pipeline/pipelineCache.cpp
++++ b/src/graphics/host_gpu/renderer/pipeline/pipelineCache.cpp
+@@ -476,6 +476,57 @@ const ShaderModule* PipelineCache::GetProgram(const ShaderParams& params, InputI
+ 	                          push_data));
+ }
+ 
++// GetProgram's common case: a program and a variant that exist, with descriptors the walk of guest
++// memory yields by itself. Everything else (compiling, descriptor tables, image heaps, code called
++// through memory) uses state of the GPU thread.
++template <typename InputInfo>
++const ShaderModule* PipelineCache::FindProgramAhead(
++    const ShaderParams& params, InputInfo& input_info,
++    ShaderRecompiler::IR::PushData::Window& push_data,
++    ShaderRecompiler::IR::ResourceSnapshot& resources) {
++	if constexpr (std::is_same_v<InputInfo, ShaderVertexInputInfo>) {
++		m_lookup_key.stage = input_info.logical_stage;
++	} else {
++		m_lookup_key.stage = ShaderType::Pixel;
++	}
++	m_lookup_key.hash            = params.hash;
++	m_lookup_key.user_data_count = params.user_data_count;
++	BuildStageStaticKey(input_info, m_lookup_key.static_state);
++	const auto entry = m_program_cache.find(m_lookup_key);
++	if (entry == m_program_cache.end()) {
++		return nullptr;
++	}
++	auto& program = entry->second;
++	if (program.plain == 0) {
++		const auto& plan = program.resource_plan;
++		program.plain =
++		    !program.skip_dispatch && program.call_source == nullptr && plan.source_reads.empty() &&
++		            !plan.capture_specialization_reads &&
++		            std::ranges::none_of(plan.descriptor_sources,
++		                                 [](const auto& source) {
++			                                 return source.indirect_descriptor.has_value();
++		                                 })
++		        ? 1
++		        : 2;
++	}
++	if (program.plain != 1) {
++		return nullptr;
++	}
++	const ShaderRecompiler::IR::SrtRuntime runtime {
++	    .user_data   = std::span(params.user_data).first(params.user_data_count),
++	    .shader_base = params.Base(),
++	};
++	const auto* module = program.FindModule<false>(runtime, push_data);
++	if (module == nullptr) {
++		return nullptr;
++	}
++	// The next draw with this program overwrites the program's own descriptors.
++	resources        = program.resources;
++	input_info.stage = {.module = module, .resources = &resources};
++	module->info.bindings.AdvancePushData(push_data, module->info.stage);
++	return module;
++}
++
+ PipelineCache::PipelineCache(GraphicContext&                         graphics,
+                              ShaderRecompiler::IR::ImageHeapSource* image_heap,
+                              const std::filesystem::path&           shader_store)
+@@ -659,11 +710,23 @@ void PipelineCache::WriteDriverCache() const {
+ }
+ 
+ void PipelineCache::GetGraphicsPrograms(const CommandBuffer& command, DrawRenderState& state) {
+-	const auto& context           = command.GetRegisters();
+-	const auto& user_config       = command.GetUserConfig();
++	(void)FindGraphicsPrograms(command.GetRegisters(), command.GetUserConfig(), command.GetShaders(),
++	                           state, nullptr);
++}
++
++bool PipelineCache::GetGraphicsProgramsAhead(
++    const HW::Context& context, const HW::UserConfig& user_config, const HW::Shader& shaders,
++    DrawRenderState& state, std::span<ShaderRecompiler::IR::ResourceSnapshot, 2> resources) {
++	return FindGraphicsPrograms(context, user_config, shaders, state, resources.data());
++}
++
++bool PipelineCache::FindGraphicsPrograms(const HW::Context& context,
++                                         const HW::UserConfig& user_config,
++                                         const HW::Shader& shaders, DrawRenderState& state,
++                                         ShaderRecompiler::IR::ResourceSnapshot* ahead) {
+ 	const auto& sh                = context.GetShaderRegisters();
+-	const auto& vertex_regs       = command.GetShaders().GetVs();
+-	const auto& pixel_regs        = command.GetShaders().GetPs();
++	const auto& vertex_regs       = shaders.GetVs();
++	const auto& pixel_regs        = shaders.GetPs();
+ 	auto&       vertex_info       = state.vertex_info;
+ 	auto&       pixel_info        = state.ps_input_info;
+ 	const bool  object_primitive_id = context.HasObjectPrimitiveIdOutput();
+@@ -696,7 +759,7 @@ void PipelineCache::GetGraphicsPrograms(const CommandBuffer& command, DrawRender
+ 				Log::WriteToConsoleAndLog(
+ 				    "Warning: dropping tessellation draws with a geometry shader.\n");
+ 			}
+-			return;
++			return true;
+ 		}
+ 		vertex_params = PrepareTessellationPrograms(vertex_regs, context, vertex_info);
+ 		// Reflection decodes both programs; the key also covers the VGT fields in tess.
+@@ -718,6 +781,9 @@ void PipelineCache::GetGraphicsPrograms(const CommandBuffer& command, DrawRender
+ 	}
+ 	const bool mesh_active  = vertex_info[0].logical_stage == ShaderType::Mesh;
+ 	const bool mesh_compute = mesh_active && !m_graphics.mesh_shader_enabled;
++	if (ahead != nullptr && (mesh_active || tess_active)) {
++		return false;
++	}
+ 	// EmuFive: KYTY_SKIP_MESH_DRAWS leaves mesh draws out on GPUs without mesh shaders (the "Skip
+ 	// mesh draws" game setting), for games that are too slow with them run as compute.
+ 	static const bool skip_mesh_draws = [] {
+@@ -732,7 +798,7 @@ void PipelineCache::GetGraphicsPrograms(const CommandBuffer& command, DrawRender
+ 			Log::WriteToConsoleAndLog(
+ 			    fmt::format("Skipped {} mesh draw(s): the Skip mesh draws setting is on.\n", count));
+ 		}
+-		return;
++		return true;
+ 	}
+ 	if (mesh_compute) {
+ 		// EmuFive: GPUs without mesh shaders (the PS4's GCN GPUs) run the mesh program as a
+@@ -759,7 +825,7 @@ void PipelineCache::GetGraphicsPrograms(const CommandBuffer& command, DrawRender
+ 				    count, vertex_params[0].hash, threads, shared, mesh.max_vertices,
+ 				    mesh.max_primitives));
+ 			}
+-			return;
++			return true;
+ 		}
+ 		// Reading indirect records on the GPU (gpu_mesh_compute_indirect.comp) made Invincible VS
+ 		// fights 10x slower (0.2 FPS) without fixing anything visible, so the CPU still reads them.
+@@ -802,7 +868,7 @@ void PipelineCache::GetGraphicsPrograms(const CommandBuffer& command, DrawRender
+ 				    "Warning: dropping mesh draws the host does not support (shader 0x{:016x}).\n",
+ 				    vertex_params[0].hash));
+ 			}
+-			return;
++			return true;
+ 		}
+ 		// A task shader launches each record's groups and passes its draw parameters in a
+ 		// payload beside the LDS, the allocation pair and the Layer array; without room for
+@@ -935,7 +1001,13 @@ void PipelineCache::GetGraphicsPrograms(const CommandBuffer& command, DrawRender
+ 	auto push_data = ShaderRecompiler::IR::PushData::GraphicsWindow(
+ 	    mesh_active, object_primitive_id, last_stage.user_clip_planes, mesh_compute);
+ 	if (pixel_active) {
+-		const auto& pixel_module = *GetProgram(pixel_params, pixel_info, push_data);
++		const auto* found = ahead != nullptr
++		                        ? FindProgramAhead(pixel_params, pixel_info, push_data, ahead[0])
++		                        : GetProgram(pixel_params, pixel_info, push_data);
++		if (ahead != nullptr && found == nullptr) {
++			return false;
++		}
++		const auto& pixel_module = *found;
+ 		for (const auto& output: pixel_module.info.info.outputs) {
+ 			if (output.kind == ShaderRecompiler::IR::StageOutputKind::Mrt ||
+ 			    output.kind == ShaderRecompiler::IR::StageOutputKind::ObjectPrimitiveId) {
+@@ -944,9 +1016,13 @@ void PipelineCache::GetGraphicsPrograms(const CommandBuffer& command, DrawRender
+ 		}
+ 		state.mrt_mask &= color_output_mask;
+ 	}
++	if (ahead != nullptr) {
++		return FindProgramAhead(vertex_params[0], vertex_info[0], push_data, ahead[1]) != nullptr;
++	}
+ 	for (uint32_t i = 0; i < (tess_active ? 3u : 1u); i++) {
+ 		GetProgram(vertex_params[i], vertex_info[i], push_data);
+ 	}
++	return true;
+ }
+ 
+ const ShaderModule* PipelineCache::GetComputeProgram(const HW::ComputeShaderInfo& regs,
+diff --git a/src/graphics/host_gpu/renderer/pipeline/pipelineCache.h b/src/graphics/host_gpu/renderer/pipeline/pipelineCache.h
+index 56028bc0..efe4fd33 100644
+--- a/src/graphics/host_gpu/renderer/pipeline/pipelineCache.h
++++ b/src/graphics/host_gpu/renderer/pipeline/pipelineCache.h
+@@ -6,6 +6,7 @@
+ #include "common/common.h"
+ #include "common/file.h"
+ #include "common/uniqueFunction.h"
++#include "graphics/guest_gpu/hardwareContext.h"
+ #include "graphics/host_gpu/renderer/colorRenderTarget.h"
+ #include "graphics/host_gpu/renderer/depthRenderTarget.h"
+ #include "graphics/host_gpu/renderer/renderTarget.h"
+@@ -200,6 +201,11 @@ public:
+ 
+ 	// Reads the shaders and registers bound in `command` into the state's shader stages.
+ 	void GetGraphicsPrograms(const CommandBuffer& command, DrawRenderState& state);
++	// The same on the front thread (see DrawFront), with the draw's own copies of the descriptors.
++	// False when the draw needs more than the known programs and plain reads of guest memory.
++	bool GetGraphicsProgramsAhead(const HW::Context& context, const HW::UserConfig& user_config,
++	                              const HW::Shader& shaders, DrawRenderState& state,
++	                              std::span<ShaderRecompiler::IR::ResourceSnapshot, 2> resources);
+ 	// Null skips the dispatch.
+ 	const ShaderModule* GetComputeProgram(const HW::ComputeShaderInfo& regs,
+ 	                                      ShaderComputeInputInfo&      input_info);
+@@ -220,6 +226,8 @@ private:
+ 		ShaderRecompiler::IR::ResourceSpecialization specialization;
+ 		std::vector<ShaderModule>                    modules;
+ 		bool                                         skip_dispatch = false;
++		// Whether its descriptors are plain values: 0 not known yet, 1 yes, 2 no.
++		uint8_t                                      plain = 0;
+ 
+ 		[[nodiscard]] std::span<const uint32_t> FunctionCode() const;
+ 		bool RefreshCallSource(const ShaderRecompiler::IR::SrtRuntime& runtime);
+@@ -267,6 +275,14 @@ private:
+ 	template <typename InputInfo>
+ 	const ShaderModule* GetProgram(const ShaderParams& params, InputInfo& input_info,
+ 	                               ShaderRecompiler::IR::PushData::Window& push_data);
++	template <typename InputInfo>
++	const ShaderModule* FindProgramAhead(const ShaderParams& params, InputInfo& input_info,
++	                                     ShaderRecompiler::IR::PushData::Window& push_data,
++	                                     ShaderRecompiler::IR::ResourceSnapshot& resources);
++	// With `ahead`, false when the front thread cannot prepare the draw.
++	bool FindGraphicsPrograms(const HW::Context& context, const HW::UserConfig& user_config,
++	                          const HW::Shader& shaders, DrawRenderState& state,
++	                          ShaderRecompiler::IR::ResourceSnapshot* ahead);
+ 	ShaderModule& CompileModule(Program& program, const ProgramKey& key,
+ 	                            ShaderRecompiler::CompileOptions       options,
+ 	                            ShaderRecompiler::TranslateResult      translated,
+diff --git a/src/graphics/host_gpu/renderer/render.h b/src/graphics/host_gpu/renderer/render.h
+index 5c0810fd..b60731fc 100644
+--- a/src/graphics/host_gpu/renderer/render.h
++++ b/src/graphics/host_gpu/renderer/render.h
+@@ -91,6 +91,8 @@ struct SubmitInfo {
+ 	}
+ };
+ 
++struct DrawRenderState;
++
+ class CommandBuffer {
+ public:
+ 	~CommandBuffer() = default;
+@@ -162,8 +164,13 @@ public:
+ 
+ private:
+ 	// False, with nothing drawn, when the draw's indirect records need CPU counts.
+-	bool DrawIndex(CommandBuffer& buffer, const DrawIndexArgs& args);
+-	bool DrawAuto(CommandBuffer& buffer, const DrawAutoArgs& args);
++	// `ready`: the draw's programs, found ahead by the front thread (see DrawFront).
++	bool DrawIndex(CommandBuffer& buffer, const DrawIndexArgs& args,
++	               DrawRenderState* ready = nullptr);
++	bool DrawAuto(CommandBuffer& buffer, const DrawAutoArgs& args, DrawRenderState* ready = nullptr);
++	// Whether these registers make an ordinary draw, whose programs can be found ahead.
++	[[nodiscard]] static bool CanPrepareAhead(const HW::Context& ctx, const HW::UserConfig& ucfg,
++	                                          const HW::Shader& shaders);
+ 
+ 	struct GraphicsBindings {
+ 		std::array<PreparedBindings, 3> vertex;
+@@ -179,7 +186,7 @@ private:
+ 	[[nodiscard]] bool CopyDepthToColor(CommandBuffer& buffer, const DrawCallInfo& draw,
+ 	                                    const DrawEmitInfo& emit, const DrawRenderState& state);
+ 	[[nodiscard]] bool PrepareDrawRenderState(CommandBuffer& buffer, const DrawCallInfo& draw,
+-	                                          DrawRenderState& state);
++	                                          DrawRenderState& state, bool ready);
+ 	void               ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallInfo& draw,
+ 	                                       const DrawRenderState& state, const DrawEmitInfo& emit,
+ 	                                       const DrawIndexBufferSource& index_source);
+diff --git a/src/graphics/host_gpu/renderer/renderDraw.cpp b/src/graphics/host_gpu/renderer/renderDraw.cpp
+index 16421731..601bb3dd 100644
+--- a/src/graphics/host_gpu/renderer/renderDraw.cpp
++++ b/src/graphics/host_gpu/renderer/renderDraw.cpp
+@@ -848,10 +848,27 @@ static bool ResolvePrimitiveRestart(const CommandBuffer& buffer,
+ 	return false;
+ }
+ 
++bool RenderExecutor::CanPrepareAhead(const HW::Context& ctx, const HW::UserConfig& ucfg,
++                                     const HW::Shader& shaders) {
++	const auto  mode     = ctx.GetColorControl().mode;
++	const auto& override = ctx.GetDepthRenderOverride();
++	// The other modes, and a disabled one that forces depth or stencil, are copies and clears.
++	if (mode != static_cast<uint8_t>(CbColorMode::Normal) &&
++	    (mode != static_cast<uint8_t>(CbColorMode::Disable) || override.force_z_dirty ||
++	     override.force_stencil_dirty)) {
++		return false;
++	}
++	return DrawHasValidVertexShader(shaders) &&
++	       ucfg.GetPrimType() != Prospero::PrimitiveType::kNone &&
++	       ucfg.GetPrimType() != Prospero::PrimitiveType::kPatch;
++}
++
+ bool RenderExecutor::PrepareDrawRenderState(CommandBuffer& buffer, const DrawCallInfo& draw,
+-                                            DrawRenderState& state) {
++                                            DrawRenderState& state, bool ready) {
+ 	m_context.GetImageHeap().BeginDraw();
+-	m_context.GetPipelineCache().GetGraphicsPrograms(buffer, state);
++	if (!ready) {
++		m_context.GetPipelineCache().GetGraphicsPrograms(buffer, state);
++	}
+ 	// Vertex programs the host cannot run are not compiled.
+ 	if (state.vertex_info[0].stage.module == nullptr) {
+ 		return false;
+@@ -1571,7 +1588,8 @@ static std::optional<DrawEmitInfo> ResolveDrawEmit(const HW::UserConfig&
+ 	return DrawEmitInfo {vertex_offset + first_vertex, instance_offset};
+ }
+ 
+-bool RenderExecutor::DrawIndex(CommandBuffer& buffer, const DrawIndexArgs& args) {
++bool RenderExecutor::DrawIndex(CommandBuffer& buffer, const DrawIndexArgs& args,
++                               DrawRenderState* ready) {
+ 	KYTY_PROFILER_FUNCTION();
+ 
+ 	EXIT_IF(args.offset_source == DrawOffsetSource::DrawState && args.first_instance != 0);
+@@ -1616,8 +1634,12 @@ bool RenderExecutor::DrawIndex(CommandBuffer& buffer, const DrawIndexArgs& args)
+ 
+ 	hw_check(buffer);
+ 
+-	DrawRenderState state {.indirect_offsets = args.indirect.offsets,
+-	                       .indirect_draw    = args.indirect.address != 0};
++	std::optional<DrawRenderState> own;
++	if (ready == nullptr) {
++		own.emplace(DrawRenderState {.indirect_offsets = args.indirect.offsets,
++		                             .indirect_draw    = args.indirect.address != 0});
++	}
++	DrawRenderState& state = ready != nullptr ? *ready : *own;
+ 	if (!GetDrawTopology(ucfg, state.topology)) {
+ 		return true;
+ 	}
+@@ -1647,7 +1669,7 @@ bool RenderExecutor::DrawIndex(CommandBuffer& buffer, const DrawIndexArgs& args)
+ 	}
+ 
+ 	const DrawCallInfo draw {true, args.index_count, args.instance_count};
+-	if (!PrepareDrawRenderState(buffer, draw, state)) {
++	if (!PrepareDrawRenderState(buffer, draw, state, ready != nullptr)) {
+ 		ResetBindings();
+ 		return true;
+ 	}
+@@ -1663,7 +1685,8 @@ bool RenderExecutor::DrawIndex(CommandBuffer& buffer, const DrawIndexArgs& args)
+ }
+ 
+ // NOLINTNEXTLINE(readability-function-cognitive-complexity)
+-bool RenderExecutor::DrawAuto(CommandBuffer& buffer, const DrawAutoArgs& args) {
++bool RenderExecutor::DrawAuto(CommandBuffer& buffer, const DrawAutoArgs& args,
++                              DrawRenderState* ready) {
+ 	KYTY_PROFILER_FUNCTION();
+ 
+ 	EXIT_IF(args.offset_source == DrawOffsetSource::DrawState && args.first_instance != 0);
+@@ -1706,13 +1729,17 @@ bool RenderExecutor::DrawAuto(CommandBuffer& buffer, const DrawAutoArgs& args) {
+ 
+ 	const DrawCallInfo draw {false, args.vertex_count, args.instance_count};
+ 
+-	DrawRenderState state {.indirect_offsets = args.indirect.offsets,
+-	                       .indirect_draw    = args.indirect.address != 0};
++	std::optional<DrawRenderState> own;
++	if (ready == nullptr) {
++		own.emplace(DrawRenderState {.indirect_offsets = args.indirect.offsets,
++		                             .indirect_draw    = args.indirect.address != 0});
++	}
++	DrawRenderState& state = ready != nullptr ? *ready : *own;
+ 	if (!GetDrawTopology(ucfg, state.topology)) {
+ 		ResetBindings();
+ 		return true;
+ 	}
+-	if (!PrepareDrawRenderState(buffer, draw, state)) {
++	if (!PrepareDrawRenderState(buffer, draw, state, ready != nullptr)) {
+ 		ResetBindings();
+ 		return true;
+ 	}

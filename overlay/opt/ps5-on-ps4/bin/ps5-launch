@@ -264,6 +264,7 @@ def main():
     if os.environ.get("KYTY_GPU_SUBMIT_THREAD") == "1":
         os.environ["KYTY_GPU_RECORD_THREAD"] = "1"   # Patch 0051: the GPU work on three cores.
         os.environ["KYTY_ASYNC_READBACK"] = "1"      # Patch 0052: only the reading thread waits.
+        os.environ["KYTY_DRAW_THREAD"] = "1"         # Patch 0059: a second core prepares the draws.
     # The PS4 GPU's colour fast clears, depth HiZ and MSAA FMASK leave 8x8-pixel blocks of
     # stale data when a game reads the target back (white dashes in Blue Prince). Mesa's
     # switches turn those shortcuts off.
