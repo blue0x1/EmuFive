@@ -1,0 +1,61 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 08:54:46 +0300
+Subject: [PATCH] userService: no events before the service is initialized
+
+Shredder's Revenge asks for events before it initializes the service. The one login
+event was handed out then and lost, so the game never opened the controller. The
+answer before that is now "not initialized", as on a PS5.
+---
+ src/libs/libUserService.cpp | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/src/libs/libUserService.cpp b/src/libs/libUserService.cpp
+index 6962e6a0..7dbaac16 100644
+--- a/src/libs/libUserService.cpp
++++ b/src/libs/libUserService.cpp
+@@ -8,6 +8,7 @@
+ #include "loader/symbolDatabase.h"
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cstring>
+ #include <span>
+ #include <string>
+@@ -66,15 +67,21 @@ static void ListLoggedInUsers(std::span<int> user_ids) {
+ 	std::ranges::fill(user_ids.subspan(count), -1);
+ }
+ 
++static std::atomic_bool g_initialized {false};
++
+ static KYTY_SYSV_ABI int UserServiceInitialize(const void* /*params*/) {
+ 	PRINT_NAME();
+ 
++	g_initialized = true;
++
+ 	return OK;
+ }
+ 
+ static KYTY_SYSV_ABI int UserServiceInitialize2() {
+ 	PRINT_NAME();
+ 
++	g_initialized = true;
++
+ 	return OK;
+ }
+ 
+@@ -111,6 +118,12 @@ static KYTY_SYSV_ABI int UserServiceGetEvent(SceUserServiceEvent* event) {
+ 
+ 	EXIT_NOT_IMPLEMENTED(event == nullptr);
+ 
++	// Some games ask before they initialize the service, when they cannot use the answer yet. The
++	// login must still be there afterwards, or they never open the controller.
++	if (!g_initialized) {
++		return USER_SERVICE_ERROR_NOT_INITIALIZED;
++	}
++
+ 	static bool logged_in[Config::MAX_PLAYERS] = {};
+ 
+ 	for (int player = 0; player < Config::MAX_PLAYERS; player++) {
+-- 
+2.47.3
+

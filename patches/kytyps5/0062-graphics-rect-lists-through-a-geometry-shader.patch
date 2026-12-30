@@ -1,0 +1,424 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 08:54:47 +0300
+Subject: [PATCH] graphics: rectangle lists through a geometry shader on the
+ PS4's GPUs
+
+Tessellated patches draw nothing there (a test on a PS4 Pro covered 0% of a target,
+the same rectangle from a geometry shader 100%), so full-screen clears of games were
+lost: old sprites stayed on the screen in Shredder's Revenge. KYTY_RECT_GEOMETRY=0 or
+1 overrides the choice.
+---
+ src/graphics/host_gpu/graphicContext.h        |   2 +
+ .../host_gpu/renderer/pipeline/shaders.cpp    |  27 ++-
+ .../presentation/window/vulkanWindow.cpp      |  20 ++-
+ src/graphics/shader/rectListShader.cpp        | 163 +++++++++++++-----
+ src/graphics/shader/rectListShader.h          |   3 +
+ tests/ShaderRecompilerComputeTests.cpp        |   5 +
+ 6 files changed, 168 insertions(+), 52 deletions(-)
+
+diff --git a/src/graphics/host_gpu/graphicContext.h b/src/graphics/host_gpu/graphicContext.h
+index 39997e4d..7986daa8 100644
+--- a/src/graphics/host_gpu/graphicContext.h
++++ b/src/graphics/host_gpu/graphicContext.h
+@@ -40,6 +40,8 @@ struct GraphicContext {
+ 	bool                               r8g8_srgb_views                       = false;
+ 	bool                               r4g4b4a4_render_targets               = false;
+ 	bool                               conditional_rendering_enabled         = false;
++	// EmuFive: rectangle lists go through a geometry shader instead of tessellation stages.
++	bool                               rect_list_geometry                    = false;
+ 	bool                               sampler_filter_minmax_enabled         = false;
+ 	bool                               occlusion_queries_enabled             = false;
+ 	bool                               occlusion_query_precise_enabled       = false;
+diff --git a/src/graphics/host_gpu/renderer/pipeline/shaders.cpp b/src/graphics/host_gpu/renderer/pipeline/shaders.cpp
+index 61f89e8f..06589afe 100644
+--- a/src/graphics/host_gpu/renderer/pipeline/shaders.cpp
++++ b/src/graphics/host_gpu/renderer/pipeline/shaders.cpp
+@@ -218,9 +218,11 @@ void CreatePipelineInternal(GraphicContext& graphics, PipelineCache::Pipeline& p
+ 	                              graphics.device)
+ 	                 : vk::ShaderModule {};
+ 	const bool rect_list = static_params.patch_control_points != 0 && stages[1] == nullptr;
++	const bool rect_geometry = rect_list && graphics.rect_list_geometry;
+ 
+ 	vk::ShaderModule tess_control_shader_module = nullptr;
+ 	vk::ShaderModule tess_eval_shader_module    = nullptr;
++	vk::ShaderModule geometry_shader_module     = nullptr;
+ 	const auto       task_module =
+ 	    vertex.mesh_task && !mesh_compute ? CompileSPV(GPU_MESH_INDIRECT_SPV, graphics.device)
+ 	                                      : vk::ShaderModule {};
+@@ -228,9 +230,15 @@ void CreatePipelineInternal(GraphicContext& graphics, PipelineCache::Pipeline& p
+ 	if (rect_list) {
+ 		std::span<const RectListParameter> parameters;
+ 		if (pixel != nullptr) parameters = pixel->rect_parameters;
+-		const auto shaders = BuildRectListShaders(parameters, vertex.info.param_export_mask);
+-		tess_control_shader_module = CompileSPV(shaders.control, graphics.device);
+-		tess_eval_shader_module    = CompileSPV(shaders.evaluation, graphics.device);
++		if (rect_geometry) {
++			geometry_shader_module = CompileSPV(
++			    BuildRectListGeometryShader(parameters, vertex.info.param_export_mask),
++			    graphics.device);
++		} else {
++			const auto shaders = BuildRectListShaders(parameters, vertex.info.param_export_mask);
++			tess_control_shader_module = CompileSPV(shaders.control, graphics.device);
++			tess_eval_shader_module    = CompileSPV(shaders.evaluation, graphics.device);
++		}
+ 	}
+ 
+ 	vk::PipelineShaderStageCreateInfo shader_stages[4] {};
+@@ -251,7 +259,11 @@ void CreatePipelineInternal(GraphicContext& graphics, PipelineCache::Pipeline& p
+ 		                                       .module = task_module,
+ 		                                       .pName  = "main"};
+ 	}
+-	if (rect_list) {
++	if (rect_geometry) {
++		shader_stages[shader_stage_count++] = {.stage  = vk::ShaderStageFlagBits::eGeometry,
++		                                       .module = geometry_shader_module,
++		                                       .pName  = "main"};
++	} else if (rect_list) {
+ 		shader_stages[shader_stage_count++] = {.stage =
+ 		                                           vk::ShaderStageFlagBits::eTessellationControl,
+ 		                                       .module = tess_control_shader_module,
+@@ -287,8 +299,8 @@ void CreatePipelineInternal(GraphicContext& graphics, PipelineCache::Pipeline& p
+ 	vertex_input_info.pVertexAttributeDescriptions    = input_attr;
+ 
+ 	vk::PipelineInputAssemblyStateCreateInfo input_assembly {};
+-	input_assembly.topology = mesh_compute ? vk::PrimitiveTopology::eTriangleList
+-	                                       : static_params.topology;
++	input_assembly.topology = mesh_compute || rect_geometry ? vk::PrimitiveTopology::eTriangleList
++	                                                        : static_params.topology;
+ 	input_assembly.primitiveRestartEnable =
+ 	    static_params.primitive_restart_enable && !mesh_compute ? VK_TRUE : VK_FALSE;
+ 	if (mesh_compute) {
+@@ -424,7 +436,7 @@ void CreatePipelineInternal(GraphicContext& graphics, PipelineCache::Pipeline& p
+ 	vk::PipelineTessellationStateCreateInfo tessellation_state {};
+ 	tessellation_state.patchControlPoints = static_params.patch_control_points;
+ 	pipeline_info.pTessellationState =
+-	    static_params.patch_control_points != 0 ? &tessellation_state : nullptr;
++	    static_params.patch_control_points != 0 && !rect_geometry ? &tessellation_state : nullptr;
+ 	pipeline_info.pViewportState      = &viewport_state;
+ 	pipeline_info.pRasterizationState = &rasterizer;
+ 	pipeline_info.pMultisampleState   = &multisampling;
+@@ -439,6 +451,7 @@ void CreatePipelineInternal(GraphicContext& graphics, PipelineCache::Pipeline& p
+ 
+ 	graphics.device.destroyShaderModule(tess_control_shader_module, nullptr);
+ 	graphics.device.destroyShaderModule(tess_eval_shader_module, nullptr);
++	graphics.device.destroyShaderModule(geometry_shader_module, nullptr);
+ 	graphics.device.destroyShaderModule(task_module, nullptr);
+ 	graphics.device.destroyShaderModule(mesh_vertex_module, nullptr);
+ }
+diff --git a/src/graphics/presentation/window/vulkanWindow.cpp b/src/graphics/presentation/window/vulkanWindow.cpp
+index c28a7ce3..a942aa51 100644
+--- a/src/graphics/presentation/window/vulkanWindow.cpp
++++ b/src/graphics/presentation/window/vulkanWindow.cpp
+@@ -566,9 +566,10 @@ static vk::Device VulkanCreateDevice(GraphicContext&          graphics,
+ 	// but their command processor never finishes SET_PREDICATION: the GPU hangs and cannot
+ 	// be reset. Color metadata is read back on them instead. KYTY_CONDITIONAL_RENDERING=1
+ 	// (or 0, on any GPU) overrides this.
+-	bool conditional_rendering_usable = !(graphics.physical_device_properties.vendorID == 0x1002u &&
+-	                                      graphics.physical_device_properties.deviceID >= 0x9920u &&
+-	                                      graphics.physical_device_properties.deviceID <= 0x9924u);
++	const bool ps4_gpu = graphics.physical_device_properties.vendorID == 0x1002u &&
++	                     graphics.physical_device_properties.deviceID >= 0x9920u &&
++	                     graphics.physical_device_properties.deviceID <= 0x9924u;
++	bool conditional_rendering_usable = !ps4_gpu;
+ 	if (const char* force = std::getenv("KYTY_CONDITIONAL_RENDERING");
+ 	    force != nullptr && *force != 0) {
+ 		conditional_rendering_usable = *force != '0';
+@@ -578,6 +579,18 @@ static vk::Device VulkanCreateDevice(GraphicContext&          graphics,
+ 	}
+ 	graphics.conditional_rendering_enabled =
+ 	    conditional_rendering.conditionalRendering && conditional_rendering_usable;
++	// Tessellated patches draw nothing on the PS4's GPUs (measured on a PS4 Pro with Mesa 26.2:
++	// 0% of a target covered), so full-screen clears and copies of games were lost there.
++	// KYTY_RECT_GEOMETRY=1 (or 0, on any GPU) overrides this.
++	graphics.rect_list_geometry = ps4_gpu;
++	if (const char* force = std::getenv("KYTY_RECT_GEOMETRY"); force != nullptr && *force != 0) {
++		graphics.rect_list_geometry = *force != '0';
++	}
++	graphics.rect_list_geometry =
++	    graphics.rect_list_geometry && supported2.features.geometryShader == VK_TRUE;
++	if (graphics.rect_list_geometry) {
++		Log::WriteToConsoleAndLog("Rectangles are drawn with a geometry shader on this GPU.\n");
++	}
+ 	LOGF("Vulkan maintenance8 support: %s\n",
+ 	     graphics.maintenance8_enabled ? "true" : "false");
+ 	LOGF("Vulkan depth feedback support: %s\n",
+@@ -609,6 +622,7 @@ static vk::Device VulkanCreateDevice(GraphicContext&          graphics,
+ 	device_features.independentBlend                     = VK_TRUE;
+ 	device_features.dualSrcBlend                         = VK_TRUE;
+ 	device_features.tessellationShader                   = VK_TRUE;
++	device_features.geometryShader                       = supported2.features.geometryShader;
+ 	device_features.drawIndirectFirstInstance            = VK_TRUE;
+ 	device_features.multiDrawIndirect                    = VK_TRUE;
+ 	device_features.sampleRateShading                    = VK_TRUE;
+diff --git a/src/graphics/shader/rectListShader.cpp b/src/graphics/shader/rectListShader.cpp
+index 32956742..b1958f93 100644
+--- a/src/graphics/shader/rectListShader.cpp
++++ b/src/graphics/shader/rectListShader.cpp
+@@ -39,7 +39,7 @@ public:
+ 
+ 		ptr_input_vec4_float  = Pointer(spv::StorageClassInput, vec4_float_type);
+ 		ptr_output_vec4_float = Pointer(spv::StorageClassOutput, vec4_float_type);
+-		if (model == spv::ExecutionModelTessellationControl) {
++		if (model != spv::ExecutionModelTessellationEvaluation) {
+ 			bool_type        = builder.Type(spv::OpTypeBool);
+ 			vec2_bool_type   = builder.Type(spv::OpTypeVector, bool_type, 2u);
+ 			vec2_float_type  = builder.Type(spv::OpTypeVector, float_type, 2u);
+@@ -61,41 +61,7 @@ public:
+ 			Store(Access(ptr_output_float, tess_inner, Int(i)), float_one);
+ 		}
+ 
+-		std::array<uint32_t, 3> positions {};
+-		for (uint32_t i = 0; i < positions.size(); i++) {
+-			positions[i] =
+-			    Load(vec4_float_type, Access(ptr_input_vec4_float, gl_in, Int(i), Int(0)));
+-		}
+-
+-		std::array<uint32_t, 3> coordinate_equal {};
+-		for (uint32_t i = 0; i < coordinate_equal.size(); i++) {
+-			const auto left =
+-			    Result(spv::OpVectorShuffle, vec2_float_type, positions[i], positions[i], 0u, 1u);
+-			const auto right = Result(spv::OpVectorShuffle, vec2_float_type,
+-			                          positions[(i + 1u) % 3u], positions[(i + 1u) % 3u], 0u, 1u);
+-			coordinate_equal[i] = Result(spv::OpFOrdEqual, vec2_bool_type, left, right);
+-		}
+-
+-		std::array<uint32_t, 3> barycentric {};
+-		std::array<uint32_t, 3> edge_vertex {};
+-		const auto float_minus_one = Constant(float_type, std::bit_cast<uint32_t>(-1.0f));
+-		for (uint32_t i = 0; i < edge_vertex.size(); i++) {
+-			const auto previous = (i + 2u) % 3u;
+-			const auto xy =
+-			    Result(spv::OpLogicalAnd, bool_type,
+-			           Result(spv::OpCompositeExtract, bool_type, coordinate_equal[i], 0u),
+-			           Result(spv::OpCompositeExtract, bool_type, coordinate_equal[previous], 1u));
+-			const auto yx =
+-			    Result(spv::OpLogicalAnd, bool_type,
+-			           Result(spv::OpCompositeExtract, bool_type, coordinate_equal[i], 1u),
+-			           Result(spv::OpCompositeExtract, bool_type, coordinate_equal[previous], 0u));
+-			edge_vertex[i] = Result(spv::OpLogicalOr, bool_type, xy, yx);
+-			barycentric[i] =
+-			    Result(spv::OpSelect, float_type, edge_vertex[i], float_minus_one, float_one);
+-		}
+-
+-		auto vertex_index = Result(spv::OpSelect, int_type, edge_vertex[2], Int(2), Int(0));
+-		vertex_index      = Result(spv::OpSelect, int_type, edge_vertex[1], Int(1), vertex_index);
++		const auto [positions, barycentric, vertex_index] = FindCorner();
+ 		const auto invocation = Load(int_type, invocation_id);
+ 		const auto is_fourth  = Result(spv::OpIEqual, bool_type, invocation, Int(3));
+ 		const auto index = Result(spv::OpSMod, int_type,
+@@ -153,7 +119,101 @@ public:
+ 		return builder.Build();
+ 	}
+ 
++	// EmuFive: the same rectangle as a four-vertex triangle strip, in one stage (see
++	// GraphicContext::rect_list_geometry).
++	std::vector<uint32_t> EmitGeometry() {
++		DefineEntry(spv::ExecutionModelGeometry);
++		const auto [positions, barycentric, vertex_index] = FindCorner();
++		const auto position3 = Interpolate(positions[0], positions[1], positions[2], barycentric);
++		std::vector<std::array<uint32_t, 4>> values(parameters.size());
++		std::array<uint32_t, 3>              corners {};
++		for (uint32_t i = 0; i < corners.size(); i++) {
++			corners[i] = Result(spv::OpSMod, int_type,
++			                    Result(spv::OpIAdd, int_type, vertex_index, Int(i)), Int(3));
++		}
++		// Emitting a vertex makes the outputs undefined, so every input is read first.
++		for (uint32_t i = 0; i < parameters.size(); i++) {
++			std::array<uint32_t, 3> input {};
++			for (uint32_t vertex = 0; vertex < input.size(); vertex++) {
++				input[vertex] =
++				    Load(vec4_float_type, Access(ptr_input_vec4_float, inputs[i], Int(vertex)));
++			}
++			if (parameters[i].flat) {
++				values[i].fill(input[0]);
++				continue;
++			}
++			for (uint32_t vertex = 0; vertex < corners.size(); vertex++) {
++				values[i][vertex] = Load(
++				    vec4_float_type, Access(ptr_input_vec4_float, inputs[i], corners[vertex]));
++			}
++			values[i][3] = Interpolate(input[0], input[1], input[2], barycentric);
++		}
++		std::array<uint32_t, 4> output {};
++		for (uint32_t vertex = 0; vertex < corners.size(); vertex++) {
++			output[vertex] = Load(vec4_float_type, Access(ptr_input_vec4_float, gl_in,
++			                                              corners[vertex], Int(0)));
++		}
++		output[3] = position3;
++		for (uint32_t vertex = 0; vertex < output.size(); vertex++) {
++			Store(Access(ptr_output_vec4_float, gl_out, Int(0)), output[vertex]);
++			for (uint32_t i = 0; i < parameters.size(); i++) {
++				Store(outputs[i], values[i][vertex]);
++			}
++			builder.AddFunction(spv::OpEmitVertex);
++		}
++		builder.AddFunction(spv::OpEndPrimitive);
++		builder.AddFunction(spv::OpReturn);
++		builder.AddFunction(spv::OpFunctionEnd);
++		return builder.Build();
++	}
++
+ private:
++	struct Corner {
++		std::array<uint32_t, 3> positions {};
++		std::array<uint32_t, 3> barycentric {}; // Of the fourth vertex.
++		uint32_t                vertex_index = 0; // The vertex opposite to the fourth one.
++	};
++
++	Corner FindCorner() {
++		std::array<uint32_t, 3> positions {};
++		for (uint32_t i = 0; i < positions.size(); i++) {
++			positions[i] =
++			    Load(vec4_float_type, Access(ptr_input_vec4_float, gl_in, Int(i), Int(0)));
++		}
++
++		std::array<uint32_t, 3> coordinate_equal {};
++		for (uint32_t i = 0; i < coordinate_equal.size(); i++) {
++			const auto left =
++			    Result(spv::OpVectorShuffle, vec2_float_type, positions[i], positions[i], 0u, 1u);
++			const auto right = Result(spv::OpVectorShuffle, vec2_float_type,
++			                          positions[(i + 1u) % 3u], positions[(i + 1u) % 3u], 0u, 1u);
++			coordinate_equal[i] = Result(spv::OpFOrdEqual, vec2_bool_type, left, right);
++		}
++
++		std::array<uint32_t, 3> barycentric {};
++		const auto float_one = Constant(float_type, std::bit_cast<uint32_t>(1.0f));
++		std::array<uint32_t, 3> edge_vertex {};
++		const auto float_minus_one = Constant(float_type, std::bit_cast<uint32_t>(-1.0f));
++		for (uint32_t i = 0; i < edge_vertex.size(); i++) {
++			const auto previous = (i + 2u) % 3u;
++			const auto xy =
++			    Result(spv::OpLogicalAnd, bool_type,
++			           Result(spv::OpCompositeExtract, bool_type, coordinate_equal[i], 0u),
++			           Result(spv::OpCompositeExtract, bool_type, coordinate_equal[previous], 1u));
++			const auto yx =
++			    Result(spv::OpLogicalAnd, bool_type,
++			           Result(spv::OpCompositeExtract, bool_type, coordinate_equal[i], 1u),
++			           Result(spv::OpCompositeExtract, bool_type, coordinate_equal[previous], 0u));
++			edge_vertex[i] = Result(spv::OpLogicalOr, bool_type, xy, yx);
++			barycentric[i] =
++			    Result(spv::OpSelect, float_type, edge_vertex[i], float_minus_one, float_one);
++		}
++
++		auto vertex_index = Result(spv::OpSelect, int_type, edge_vertex[2], Int(2), Int(0));
++		vertex_index      = Result(spv::OpSelect, int_type, edge_vertex[1], Int(1), vertex_index);
++		return {positions, barycentric, vertex_index};
++	}
++
+ 	uint32_t Constant(uint32_t type, uint32_t value) {
+ 		return builder.Constant(spv::OpConstant, type, value);
+ 	}
+@@ -205,10 +265,16 @@ private:
+ 
+ 	void DefineEntry(spv::ExecutionModel model) {
+ 		builder.RequireCapability(spv::CapabilityShader);
+-		builder.RequireCapability(spv::CapabilityTessellation);
++		builder.RequireCapability(model == spv::ExecutionModelGeometry ? spv::CapabilityGeometry
++		                                                               : spv::CapabilityTessellation);
+ 		main = Result(spv::OpFunction, void_type, spv::FunctionControlMaskNone, function_type);
+ 		if (model == spv::ExecutionModelTessellationControl) {
+ 			builder.AddExecutionMode(main, spv::ExecutionModeOutputVertices, 4u);
++		} else if (model == spv::ExecutionModelGeometry) {
++			builder.AddExecutionMode(main, spv::ExecutionModeTriangles);
++			builder.AddExecutionMode(main, spv::ExecutionModeInvocations, 1u);
++			builder.AddExecutionMode(main, spv::ExecutionModeOutputTriangleStrip);
++			builder.AddExecutionMode(main, spv::ExecutionModeOutputVertices, 4u);
+ 		} else {
+ 			builder.AddExecutionMode(main, spv::ExecutionModeQuads);
+ 			builder.AddExecutionMode(main, spv::ExecutionModeSpacingEqual);
+@@ -221,11 +287,12 @@ private:
+ 	}
+ 
+ 	void DefineInputs(spv::ExecutionModel model) {
+-		const auto tess_control = model == spv::ExecutionModelTessellationControl;
+-		if (tess_control) {
++		// Both of the stages after the vertex stage read the guest's three vertices.
++		const auto tess_control = model != spv::ExecutionModelTessellationEvaluation;
++		if (model == spv::ExecutionModelTessellationControl) {
+ 			invocation_id = AddInterface(spv::StorageClassInput, int_type);
+ 			Decorate(invocation_id, spv::DecorationBuiltIn, spv::BuiltInInvocationId);
+-		} else {
++		} else if (model == spv::ExecutionModelTessellationEvaluation) {
+ 			tess_coord = AddInterface(spv::StorageClassInput, vec3_float_type);
+ 			Decorate(tess_coord, spv::DecorationBuiltIn, spv::BuiltInTessCoord);
+ 		}
+@@ -328,8 +395,8 @@ std::vector<RectListParameter> RectListParameters(
+ 	return parameters;
+ }
+ 
+-RectListShaders BuildRectListShaders(std::span<const RectListParameter> parameters,
+-                                     uint32_t                           param_export_mask) {
++static std::vector<RectListParameter> ExportedParameters(
++    std::span<const RectListParameter> parameters, uint32_t param_export_mask) {
+ 	std::vector<RectListParameter> exported;
+ 	std::array<bool, 32>           output_locations {};
+ 	for (const auto& parameter: parameters) {
+@@ -339,9 +406,21 @@ RectListShaders BuildRectListShaders(std::span<const RectListParameter> paramete
+ 			output_locations[parameter.output_location] = true;
+ 		}
+ 	}
++	return exported;
++}
++
++RectListShaders BuildRectListShaders(std::span<const RectListParameter> parameters,
++                                     uint32_t                           param_export_mask) {
++	const auto      exported = ExportedParameters(parameters, param_export_mask);
+ 	RectListEmitter control(exported, spv::ExecutionModelTessellationControl);
+ 	RectListEmitter evaluation(exported, spv::ExecutionModelTessellationEvaluation);
+ 	return {control.EmitControl(), evaluation.EmitEvaluation()};
+ }
+ 
++std::vector<uint32_t> BuildRectListGeometryShader(std::span<const RectListParameter> parameters,
++                                                  uint32_t param_export_mask) {
++	const auto exported = ExportedParameters(parameters, param_export_mask);
++	return RectListEmitter(exported, spv::ExecutionModelGeometry).EmitGeometry();
++}
++
+ } // namespace Libs::Graphics
+diff --git a/src/graphics/shader/rectListShader.h b/src/graphics/shader/rectListShader.h
+index 824de43d..89c0d261 100644
+--- a/src/graphics/shader/rectListShader.h
++++ b/src/graphics/shader/rectListShader.h
+@@ -31,6 +31,9 @@ std::vector<RectListParameter> RectListParameters(
+ // Forwards the parameters the vertex stage exports, one per output location.
+ RectListShaders BuildRectListShaders(std::span<const RectListParameter> parameters,
+                                      uint32_t                           param_export_mask);
++// The same rectangle from one geometry stage over triangle-list input.
++std::vector<uint32_t> BuildRectListGeometryShader(std::span<const RectListParameter> parameters,
++                                                  uint32_t param_export_mask);
+ 
+ } // namespace Libs::Graphics
+ 
+diff --git a/tests/ShaderRecompilerComputeTests.cpp b/tests/ShaderRecompilerComputeTests.cpp
+index b09587bd..24844b0a 100644
+--- a/tests/ShaderRecompilerComputeTests.cpp
++++ b/tests/ShaderRecompilerComputeTests.cpp
+@@ -1763,6 +1763,8 @@ void CheckRectListShaders() {
+           "vector selection requires SPIR-V 1.5");
+   ValidateSpirv(name, shaders.control);
+   ValidateSpirv(name, shaders.evaluation);
++  ValidateSpirv(name, BuildRectListGeometryShader(
++                          RectListParameters(pixel, program), param_export_mask));
+ 
+   spvtools::SpirvTools tools(SPV_ENV_VULKAN_1_2);
+   std::string control_text;
+@@ -1808,6 +1810,8 @@ void CheckRectListShaders() {
+         BuildRectListShaders(RectListParameters(pixel, program), param_export_mask);
+     ValidateSpirv(name, shared.control);
+     ValidateSpirv(name, shared.evaluation);
++    ValidateSpirv(name, BuildRectListGeometryShader(
++                            RectListParameters(pixel, program), param_export_mask));
+     Require(name, "same-mode alias disassembly",
+             tools.Disassemble(shared.control, &control_text) &&
+                 tools.Disassemble(shared.evaluation, &evaluation_text),
+@@ -1824,6 +1828,7 @@ void CheckRectListShaders() {
+   const auto position_only = BuildRectListShaders({}, param_export_mask);
+   ValidateSpirv(name, position_only.control);
+   ValidateSpirv(name, position_only.evaluation);
++  ValidateSpirv(name, BuildRectListGeometryShader({}, param_export_mask));
+ }
+ 
+ // Words without OpName/OpString/OpLine, which only graphics debug dumps emit.
+-- 
+2.47.3
+

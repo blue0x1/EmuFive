@@ -1,0 +1,336 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 08:54:47 +0300
+Subject: [PATCH] ngs2: find the voices that feed a voice once per render
+
+Every playing voice looked through all voices of the system, and silent ones cleared
+their samples too. In Shredder's Revenge on a PS4 Pro that kept one core at 100% and
+the game at 1 to 15 FPS; now it is about 30% of a core and 60 FPS. The file is built
+without the profile, which was made with a game that does not use NGS2.
+---
+ CMakeLists.txt             |   5 ++
+ src/libs/ngs2.cpp          | 133 ++++++++++++++++++++++---------------
+ tests/Ngs2SamplerTests.cpp |  28 ++++----
+ 3 files changed, 100 insertions(+), 66 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 03ebb182..90805f38 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -392,6 +392,11 @@ if (KYTY_CLANG_CL)
+ 	set_source_files_properties(${kyty_emulator_src} PROPERTIES COMPILE_FLAGS "-Wno-pragma-pack -Wno-deprecated-declarations -D_TIMESPEC_DEFINED")
+ endif()
+ 
++# A profile from a game that does not use NGS2 marks its mixer as rarely used, which makes it slow.
++if (NOT MSVC)
++	set_source_files_properties("${KYTY_SOURCE_DIR}/libs/ngs2.cpp" PROPERTIES COMPILE_OPTIONS "-fno-profile-use")
++endif()
++
+ # Keep the renderer's OpenAL headers and compile definitions private.
+ set(spatial_renderer_src
+ 	"${KYTY_SOURCE_DIR}/libs/spatialRenderer.cpp"
+diff --git a/src/libs/ngs2.cpp b/src/libs/ngs2.cpp
+index cdcea1e6..2fecb5c7 100644
+--- a/src/libs/ngs2.cpp
++++ b/src/libs/ngs2.cpp
+@@ -1092,7 +1092,8 @@ struct Ngs2VoiceInternal {
+ 
+ 	// Custom racks keep num_buffers consecutive channel-major buffers; other racks keep one.
+ 	void ClearSamples(uint32_t grain) {
+-		samples.assign(size_t(grain) * channels * rack->NumBuffers(), 0.0f);
++		samples.resize(size_t(grain) * channels * rack->NumBuffers());
++		std::memset(samples.data(), 0, samples.size() * sizeof(float));
+ 	}
+ 
+ 	float* Buffer(uint32_t id, uint32_t grain) {
+@@ -2815,7 +2816,28 @@ static float Ngs2DefaultMatrixLevel(uint32_t src_channels, uint32_t src, uint32_
+ 	return src == dst ? 1.0f : 0.0f;
+ }
+ 
+-static void Ngs2RenderVoice(Ngs2VoiceInternal& voice, const std::vector<Ngs2VoiceInternal*>& voices,
++// The patched ports of one render, by their destination: a system can have hundreds of voices, and
++// looking through all of them for each playing one kept a PS4 core busy.
++struct Ngs2Send {
++	const Ngs2VoiceInternal* dest   = nullptr;
++	Ngs2VoiceInternal*       source = nullptr;
++	size_t                   port   = 0;
++};
++
++static std::vector<Ngs2Send> Ngs2FindSends(const std::vector<Ngs2VoiceInternal*>& voices) {
++	std::vector<Ngs2Send> sends;
++	for (auto* voice: voices) {
++		for (size_t p = 0; p < voice->ports.size(); ++p) {
++			if (voice->ports[p].dest != nullptr) {
++				sends.push_back({voice->ports[p].dest, voice, p});
++			}
++		}
++	}
++	std::ranges::stable_sort(sends, {}, &Ngs2Send::dest);
++	return sends;
++}
++
++static void Ngs2RenderVoice(Ngs2VoiceInternal& voice, const std::vector<Ngs2Send>& sends,
+                             uint32_t grain) {
+ 	if (voice.rendered) {
+ 		return;
+@@ -2826,10 +2848,13 @@ static void Ngs2RenderVoice(Ngs2VoiceInternal& voice, const std::vector<Ngs2Voic
+ 		return;
+ 	}
+ 	EXIT_NOT_IMPLEMENTED(voice.rendering);
+-	voice.rendering = true;
+-	voice.ClearSamples(grain);
++	voice.rendering   = true;
+ 	voice.has_samples = false;
++	if (voice.state != Ngs2VoicePlayState::Playing) {
++		voice.samples.clear(); // Nothing reads the samples of a voice that does not play.
++	}
+ 	if (voice.state == Ngs2VoicePlayState::Playing) {
++		voice.ClearSamples(grain);
+ 		if (voice.rack->type == Ngs2RackType::Sampler ||
+ 		    voice.rack->type == Ngs2RackType::CustomSampler) {
+ 			const bool short_read = Ngs2ConsumeSamples(voice, grain);
+@@ -2848,55 +2873,57 @@ static void Ngs2RenderVoice(Ngs2VoiceInternal& voice, const std::vector<Ngs2Voic
+ 				voice.state = Ngs2VoicePlayState::Empty;
+ 			}
+ 		}
+-		for (auto* source: voices) {
+-			for (size_t p = 0; p < source->ports.size(); ++p) {
+-				const auto& port = source->ports[p];
+-				if (port.dest != &voice) {
+-					continue;
+-				}
+-				Ngs2RenderVoice(*source, voices, grain);
+-				if (!source->has_samples) {
+-					continue;
+-				}
+-				const auto* input = source->Buffer(source->rack->PortBufferId(p), grain);
+-				// The pre-send filters of port N (location 2 + N) run on a copy of its send, also
+-				// when the port is muted.
+-				const auto location = static_cast<uint32_t>(p + 2);
+-				if (std::ranges::find(source->filters, location, &Ngs2SamplerFilter::location) !=
+-				    source->filters.end()) {
+-					source->mix_samples.assign(input, input + size_t(source->channels) * grain);
+-					source->RunFilters(location, source->mix_samples.data(), grain);
+-					input = source->mix_samples.data();
+-				}
+-				if (port.volume == 0.0f) {
+-					continue;
+-				}
+-				// Input N of a custom rack voice feeds its buffer N.
+-				EXIT_NOT_IMPLEMENTED(port.input >= voice.rack->NumBuffers());
+-				auto* output = voice.Buffer(port.input, grain);
+-				// A port without a matrix, or whose matrix has no levels, uses the default mix.
+-				const auto* matrix = port.matrix < 0 ? nullptr : &source->matrices.at(port.matrix);
+-				if (matrix != nullptr && matrix->empty()) {
+-					matrix = nullptr;
+-				}
+-				const size_t output_channels =
+-				    matrix == nullptr
+-				        ? voice.channels
+-				        : std::min<size_t>(voice.channels, matrix->size() / source->channels);
+-				for (size_t dst = 0; dst < output_channels; ++dst) {
+-					for (uint32_t src = 0; src < source->channels; ++src) {
+-						const float level =
+-						    port.volume * (matrix == nullptr
+-						                       ? Ngs2DefaultMatrixLevel(source->channels, src,
+-						                                                voice.channels, dst)
+-						                       : (*matrix)[dst * source->channels + src]);
+-						for (uint32_t i = 0; i < grain; ++i) {
+-							output[dst * grain + i] += input[src * grain + i] * level;
+-						}
++		for (auto [it, end] = std::ranges::equal_range(sends, &voice, {}, &Ngs2Send::dest); it != end;
++		     ++it) {
++			auto*       source = it->source;
++			const auto  p      = it->port;
++			const auto& port   = source->ports[p];
++			// A callback of this render can have patched it elsewhere.
++			if (port.dest != &voice) {
++				continue;
++			}
++			Ngs2RenderVoice(*source, sends, grain);
++			if (!source->has_samples) {
++				continue;
++			}
++			const auto* input = source->Buffer(source->rack->PortBufferId(p), grain);
++			// The pre-send filters of port N (location 2 + N) run on a copy of its send, also
++			// when the port is muted.
++			const auto location = static_cast<uint32_t>(p + 2);
++			if (std::ranges::find(source->filters, location, &Ngs2SamplerFilter::location) !=
++			    source->filters.end()) {
++				source->mix_samples.assign(input, input + size_t(source->channels) * grain);
++				source->RunFilters(location, source->mix_samples.data(), grain);
++				input = source->mix_samples.data();
++			}
++			if (port.volume == 0.0f) {
++				continue;
++			}
++			// Input N of a custom rack voice feeds its buffer N.
++			EXIT_NOT_IMPLEMENTED(port.input >= voice.rack->NumBuffers());
++			auto* output = voice.Buffer(port.input, grain);
++			// A port without a matrix, or whose matrix has no levels, uses the default mix.
++			const auto* matrix = port.matrix < 0 ? nullptr : &source->matrices.at(port.matrix);
++			if (matrix != nullptr && matrix->empty()) {
++				matrix = nullptr;
++			}
++			const size_t output_channels =
++			    matrix == nullptr
++			        ? voice.channels
++			        : std::min<size_t>(voice.channels, matrix->size() / source->channels);
++			for (size_t dst = 0; dst < output_channels; ++dst) {
++				for (uint32_t src = 0; src < source->channels; ++src) {
++					const float level =
++					    port.volume * (matrix == nullptr
++					                       ? Ngs2DefaultMatrixLevel(source->channels, src,
++					                                                voice.channels, dst)
++					                       : (*matrix)[dst * source->channels + src]);
++					for (uint32_t i = 0; i < grain; ++i) {
++						output[dst * grain + i] += input[src * grain + i] * level;
+ 					}
+ 				}
+-				voice.has_samples = true;
+ 			}
++			voice.has_samples = true;
+ 		}
+ 		if (voice.rack->type == Ngs2RackType::Reverb) {
+ 			voice.reverb.Prepare(voice.channels, voice.rack->ngs->option.sample_rate);
+@@ -3303,11 +3330,13 @@ int KYTY_SYSV_ABI Ngs2SystemRender(uintptr_t system_handle, const Ngs2RenderBuff
+ 			}
+ 		}
+ 	}
++	const auto        sends = Ngs2FindSends(voices);
+ 	Ngs2RenderBuffers buffers {buffer_info, num_buffer_info};
+ 	for (auto* voice: voices) {
+-		Ngs2RenderVoice(*voice, voices, grain);
++		Ngs2RenderVoice(*voice, sends, grain);
+ 		// A playing mastering voice renders its modules and writes its output even without input.
+-		if (voice->state != Ngs2VoicePlayState::Playing || voice->channels == 0) {
++		if (voice->state != Ngs2VoicePlayState::Playing || voice->channels == 0 ||
++		    voice->samples.empty()) {
+ 			continue;
+ 		}
+ 		if (voice->rack->type == Ngs2RackType::Mastering) {
+diff --git a/tests/Ngs2SamplerTests.cpp b/tests/Ngs2SamplerTests.cpp
+index c94759df..4c0a5aed 100644
+--- a/tests/Ngs2SamplerTests.cpp
++++ b/tests/Ngs2SamplerTests.cpp
+@@ -95,7 +95,7 @@ struct Fixture {
+ 
+ 	void Render(uint32_t frames) {
+ 		voice.rendered = false;
+-		Ngs2RenderVoice(voice, {}, frames);
++		Ngs2RenderVoice(voice, Ngs2FindSends({}), frames);
+ 		Ngs2PublishVoiceState(voice);
+ 	}
+ 
+@@ -114,7 +114,7 @@ struct Fixture {
+ // stays open makes its next grain start with the source's first sample.
+ void RenderLag(Ngs2VoiceInternal& voice) {
+ 	voice.rendered = false;
+-	Ngs2RenderVoice(voice, {}, 3);
++	Ngs2RenderVoice(voice, Ngs2FindSends({}), 3);
+ }
+ 
+ // Whether every byte from `first` to `last` is `value`.
+@@ -761,7 +761,7 @@ void TestSubmixerSetupAndRouting() {
+ 	const int16_t pcm[] = {8192, -8192, 16384, -16384};
+ 	f.Queue(pcm, 2, 1);
+ 	const std::vector<Ngs2VoiceInternal*> voices {&f.voice, &submixer, &mastering};
+-	Ngs2RenderVoice(mastering, voices, 1);
++	Ngs2RenderVoice(mastering, Ngs2FindSends(voices), 1);
+ 	Check(!submixer.has_samples && !mastering.has_samples && f.voice.decoded_samples == 0,
+ 	      "unconfigured zero-channel submixer claimed to produce samples");
+ 	Ngs2SubmixerVoiceSetupParam setup {{16, 0, 0x20000000}, 2, 0};
+@@ -777,7 +777,7 @@ void TestSubmixerSetupAndRouting() {
+ 		for (auto* voice: voices) {
+ 			voice->rendered = false;
+ 		}
+-		Ngs2RenderVoice(mastering, voices, 4);
++		Ngs2RenderVoice(mastering, Ngs2FindSends(voices), 4);
+ 		Check(mastering.has_samples && mastering.samples[index] == expected &&
+ 		          mastering.samples[4 + index] == -expected,
+ 		      "submixer lost routed samples across render grains");
+@@ -840,7 +840,7 @@ void TestCustomSideChainUserFx() {
+ 	const int16_t main_pcm = 8192, side_pcm = 16384;
+ 	main.Queue(&main_pcm, 1, 0);
+ 	side.Queue(&side_pcm, 1, 0);
+-	Ngs2RenderVoice(voice, {&main.voice, &side.voice, &voice}, 4);
++	Ngs2RenderVoice(voice, Ngs2FindSends({&main.voice, &side.voice, &voice}), 4);
+ 	Check(voice.has_samples && voice.samples[3] == 0.125f && voice.samples[4 + 3] == 0.5f &&
+ 	          g_side_chain_flags == 1,
+ 	      "user FX did not receive the side-chain buffer after the source channels");
+@@ -1942,7 +1942,7 @@ struct ReverbFixture {
+ 
+ 	const std::vector<float>& Render(uint32_t grain) {
+ 		source.voice.rendered = voice.rendered = false;
+-		Ngs2RenderVoice(voice, {&source.voice, &voice}, grain);
++		Ngs2RenderVoice(voice, Ngs2FindSends({&source.voice, &voice}), grain);
+ 		return voice.samples;
+ 	}
+ };
+@@ -2090,7 +2090,7 @@ void TestReverbDryLevel() {
+ 	} setup;
+ 	Ngs2VoiceControl(reinterpret_cast<uintptr_t>(&reverb), &setup.header);
+ 	reverb.SetEvent(1);
+-	Ngs2RenderVoice(reverb, {&f.voice, &reverb}, 4);
++	Ngs2RenderVoice(reverb, Ngs2FindSends({&f.voice, &reverb}), 4);
+ 	Check(reverb.has_samples && reverb.samples[3] == 0.25f * 0.4f,
+ 	      "reverb did not pass its dry signal");
+ }
+@@ -2951,7 +2951,7 @@ void TestMonoRateAndRouting() {
+ 		Check(f.voice.state == Ngs2VoicePlayState::Playing, "22.05 kHz effect ended early");
+ 		mastering.rendered = false;
+ 		f.voice.rendered   = false;
+-		Ngs2RenderVoice(mastering, {&f.voice, &mastering}, 320);
++		Ngs2RenderVoice(mastering, Ngs2FindSends({&f.voice, &mastering}), 320);
+ 		Check(mastering.has_samples, "standard sampler did not reach mastering voice");
+ 		for (uint32_t j = 0; j < 320; ++j) {
+ 			// Past the first 4 source samples of history the constant source resamples to 0.5
+@@ -2991,7 +2991,7 @@ void TestDefaultMatrix() {
+ 		f.voice.matrices.resize(1);
+ 		f.voice.ports.push_back({&dest, 0, 1.0f, c.matrix});
+ 		f.Queue(pcm, 1, 0);
+-		Ngs2RenderVoice(dest, {&f.voice, &dest}, 4);
++		Ngs2RenderVoice(dest, Ngs2FindSends({&f.voice, &dest}), 4);
+ 		// The frame plays at output 3 of each channel.
+ 		std::vector<float> lagged(c.expected.size() * 4);
+ 		for (size_t i = 0; i < c.expected.size(); ++i) {
+@@ -3014,7 +3014,7 @@ void TestMatrixOutputChannels() {
+ 	f.voice.ports.push_back({&mastering, 0, 1.0f, 0});
+ 	const int16_t pcm[] = {8192, -8192};
+ 	f.Queue(pcm, 1, 0);
+-	Ngs2RenderVoice(mastering, {&f.voice, &mastering}, 4);
++	Ngs2RenderVoice(mastering, Ngs2FindSends({&f.voice, &mastering}), 4);
+ 	Check(mastering.samples[3] == 0.25f && mastering.samples[4 + 3] == -0.25f,
+ 	      "stereo matrix did not route its output channels");
+ 	Check(std::all_of(mastering.samples.begin() + 2 * 4, mastering.samples.end(),
+@@ -3058,7 +3058,7 @@ void TestSamplerReuseResetsRouting() {
+ 		f.voice.ports[0].dest = &mastering;
+ 		f.voice.SetEvent(1);
+ 		f.voice.rendered = false;
+-		Ngs2RenderVoice(mastering, {&f.voice, &mastering}, 5);
++		Ngs2RenderVoice(mastering, Ngs2FindSends({&f.voice, &mastering}), 5);
+ 		Check(mastering.samples ==
+ 		          std::vector<float> {0, 0, 0, 0.25f, -0.25f, 0, 0, 0, 0.5f, -0.5f},
+ 		      "reused stereo sampler did not restore default channel routing");
+@@ -3602,8 +3602,8 @@ void TestFilterLocations() {
+ 	      "the pre-send locations were not those of the ports");
+ 	source.Queue(pcm, 1, 0);
+ 	const std::vector<Ngs2VoiceInternal*> voices {&source.voice, &sends[0], &sends[1]};
+-	Ngs2RenderVoice(sends[0], voices, 4);
+-	Ngs2RenderVoice(sends[1], voices, 4);
++	Ngs2RenderVoice(sends[0], Ngs2FindSends(voices), 4);
++	Ngs2RenderVoice(sends[1], Ngs2FindSends(voices), 4);
+ 	Check(source.voice.samples[3] == 0.5f && sends[0].samples[3] == 0.5f &&
+ 	          sends[1].samples[3] == 0.25f,
+ 	      "a pre-send filter did not filter only its port's send");
+@@ -3617,7 +3617,7 @@ void TestFilterLocations() {
+ 	for (float volume: {1.0f, 0.0f, 0.0f, 1.0f}) {
+ 		pre.voice.ports[0].volume = volume;
+ 		pre.voice.rendered = sends[0].rendered = false;
+-		Ngs2RenderVoice(sends[0], {&pre.voice, &sends[0]}, 4);
++		Ngs2RenderVoice(sends[0], Ngs2FindSends({&pre.voice, &sends[0]}), 4);
+ 	}
+ 	Check(sends[0].samples == std::vector<float> {0.2490234375f, 0.12451171875f, 0.062255859375f,
+ 	                                              0.0311279296875f},
+-- 
+2.47.3
+
