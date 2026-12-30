@@ -278,6 +278,9 @@ def main():
     shutil.rmtree(system.LAST_SHADERS, ignore_errors=True)
     os.makedirs(system.LAST_SHADERS, exist_ok=True)
     os.environ["KYTY_LAST_SHADERS_DIR"] = system.LAST_SHADERS
+    # Patch 0062 draws rectangles with a geometry shader. The driver's memory for those was measured
+    # on a PS4 Pro only, so the other models draw them the old way until it is tested there.
+    os.environ["KYTY_RECT_GEOMETRY"] = "1" if system.gpu_id() == "0x9924" else "0"
     os.environ.update(games.environment(game.key, settings))   # Game settings set by variables.
     os.makedirs(system.DATA_DIR, exist_ok=True)
     os.chdir(work)

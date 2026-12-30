@@ -131,7 +131,7 @@ Algo não funciona? Veja [Solução de problemas](TROUBLESHOOTING.pt-BR.md): as 
 - **Pendrive ou HD USB:** a pasta `PS5` na raiz da unidade (exFAT é o melhor; NTFS também funciona).
 - **Disco do PS4:** `/user/home/PS5`, copiado pelo FTP do GoldHEN (não quando o próprio EmuFive está numa unidade USB).
 - **Um PC:** uma pasta compartilhada no Windows ou Linux. Em Configurações, ative **Usar jogos do PC**, informe o endereço, o compartilhamento e o login, e depois Conectar.
-- **Imagens `.exfat`:** um jogo guardado em um único arquivo `.exfat` funciona da unidade USB e do disco do PS4, não de um PC.
+- **Imagens `.exfat`:** um jogo guardado em um único arquivo `.exfat` funciona da unidade USB, do disco do PS4 e da pasta compartilhada de um PC.
 
 <a id="games"></a>
 ## Jogos
@@ -164,6 +164,7 @@ Este projeto não contém software de sistema do PS5 nem jogos. Use apenas jogos
 | SteamWorld Build | PS4 Slim | 1.0.15 | Roda, 6–10 FPS; a primeira inicialização leva cerca de 40 min, as seguintes cerca de 17 min com Manter os shaders compilados |
 | Bendy: Lone Wolf | PS4 | 1.0.17 | Roda, cerca de 21 FPS |
 | Poppy Playtime: Chapter 1 | PS4 | 1.0.17 | Roda, cerca de 10 FPS |
+| Teenage Mutant Ninja Turtles: Shredder's Revenge | PS4 Pro | 1.0.22 | Jogável, quase sempre a 60 FPS |
 
 </details>
 
@@ -187,14 +188,14 @@ Testou um jogo? Abra uma [issue](https://github.com/blue0x1/EmuFive/issues) com 
 <a id="changelog"></a>
 ## Registro de alterações
 
-### 1.0.21 (2026-12-30)
+### 1.0.22 (2026-12-30)
 
-- **Corrigido: formas grandes e cores erradas** que podiam aparecer com a memória compartilhada com a GPU.
-- **Mais rápido em cenas cheias.** Um segundo núcleo da CPU agora prepara os desenhos. As cenas leves continuam iguais. Faz parte de **Thread de envio da GPU** nas configurações do jogo; desative se um jogo tiver problemas.
-- **Geração de quadros** (nas configurações do jogo, desativada por padrão): desenha uma imagem extra entre cada duas do jogo. Fica mais fluido, mas o jogo em si não fica mais rápido. Ideal para jogos de 25 a 50 FPS.
-- **Ajuste da ventoinha** (Configurações > Sistema > Ventoinha): ela pode acelerar mais cedo, a 70, 65 ou 60 °C. O console fica mais frio, mas faz mais barulho.
-- **Os arquivos dos jogos são sempre lidos por completo.** Uma leitura interrompida agora é concluída.
-- **Nova página Sobre.**
+- **Jogos `.exfat` de um PC:** um jogo guardado em um único arquivo `.exfat` agora também inicia da pasta compartilhada do PC.
+- **Corrigido: imagens antigas que ficavam na tela** em alguns jogos (PS4 Pro).
+- **Corrigido: som lento e picotado** em alguns jogos.
+- **Corrigido: alguns jogos não viam o controle.**
+- **Novo driver gráfico:** tessellation e geometry shaders agora funcionam, então os objetos desenhados com eles não faltam mais (medido em um PS4 Pro).
+- Depois desta atualização, a primeira inicialização de cada jogo demora mais, uma única vez, porque os shaders são preparados de novo para o novo driver.
 
 Para atualizar a partir da 1.0.3 ou anterior, inicie a atualização uma vez à mão, pois a atualização de software antiga não consegue: ative o SSH nas Configurações, conecte com `ssh ps5@<endereço do PS4>` (senha `ps5`, se não a mudou) e execute
 
@@ -202,7 +203,7 @@ Para atualizar a partir da 1.0.3 ou anterior, inicie a atualização uma vez à 
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Ela instala todas as atualizações que faltam (a partir da 1.0.0 ou 1.0.1 isso inclui os pacotes do navegador da 1.0.2, cerca de 110 MB); depois reinicie pela tela inicial. A partir da 1.0.4, a atualização de software nas Configurações funciona. Instalações novas usam o `ps5-ps4-rootfs.tar.xz` da versão 1.0.21.
+Ela instala todas as atualizações que faltam (a partir da 1.0.0 ou 1.0.1 isso inclui os pacotes do navegador da 1.0.2, cerca de 110 MB); depois reinicie pela tela inicial. A partir da 1.0.4, a atualização de software nas Configurações funciona. Instalações novas usam o `ps5-ps4-rootfs.tar.xz` da versão 1.0.22.
 
 ## Estrutura do projeto
 

@@ -131,7 +131,7 @@ Qualcosa non funziona? Vedi [Risoluzione dei problemi](TROUBLESHOOTING.it.md): l
 - **Unità USB:** la cartella `PS5` nella radice dell'unità (exFAT è il migliore; va bene anche NTFS).
 - **Disco della PS4:** `/user/home/PS5`, copiato con l'FTP di GoldHEN (non quando EmuFive stesso è su un'unità USB).
 - **Un PC:** una cartella condivisa su Windows o Linux. In Impostazioni attiva **Usa giochi dal PC**, inserisci indirizzo, condivisione e credenziali, poi Connetti.
-- **Immagini `.exfat`:** un gioco salvato in un solo file `.exfat` funziona dall'unità USB e dal disco della PS4, non da un PC.
+- **Immagini `.exfat`:** un gioco salvato in un solo file `.exfat` funziona dall'unità USB, dal disco della PS4 e dalla cartella condivisa di un PC.
 
 <a id="games"></a>
 ## Giochi
@@ -164,6 +164,7 @@ Questo progetto non contiene software di sistema PS5 né giochi. Usa solo giochi
 | SteamWorld Build | PS4 Slim | 1.0.15 | Funziona, 6–10 FPS; il primo avvio richiede circa 40 min, i successivi circa 17 min con Mantieni gli shader compilati |
 | Bendy: Lone Wolf | PS4 | 1.0.17 | Funziona, circa 21 FPS |
 | Poppy Playtime: Chapter 1 | PS4 | 1.0.17 | Funziona, circa 10 FPS |
+| Teenage Mutant Ninja Turtles: Shredder's Revenge | PS4 Pro | 1.0.22 | Giocabile, quasi sempre 60 FPS |
 
 </details>
 
@@ -187,14 +188,14 @@ Hai provato un gioco? Apri una [issue](https://github.com/blue0x1/EmuFive/issues
 <a id="changelog"></a>
 ## Registro delle modifiche
 
-### 1.0.21 (2026-12-30)
+### 1.0.22 (2026-12-30)
 
-- **Corretto: grandi forme e colori sbagliati** che potevano apparire con la memoria condivisa con la GPU.
-- **Più veloce nelle scene affollate.** Un secondo core della CPU ora prepara i disegni. Le scene leggere restano uguali. Fa parte di **Thread di invio GPU** nelle impostazioni del gioco; disattivalo se un gioco ha problemi.
-- **Generazione di fotogrammi** (nelle impostazioni del gioco, disattivata di base): disegna un'immagine in più ogni due del gioco. È più fluido, ma il gioco in sé non è più veloce. Ideale per giochi tra 25 e 50 FPS.
-- **Impostazione della ventola** (Impostazioni > Sistema > Ventola): può accelerare prima, a 70, 65 o 60 °C. La console è più fresca, ma più rumorosa.
-- **I file dei giochi vengono sempre letti per intero.** Una lettura interrotta ora viene completata.
-- **Nuova pagina Informazioni.**
+- **Giochi `.exfat` da un PC:** un gioco salvato in un solo file `.exfat` ora si avvia anche dalla cartella condivisa del PC.
+- **Corretto: vecchie immagini che restavano sullo schermo** in alcuni giochi (PS4 Pro).
+- **Corretto: audio lento e a scatti** in alcuni giochi.
+- **Corretto: alcuni giochi non vedevano il controller.**
+- **Nuovo driver grafico:** tessellation e geometry shader ora funzionano, quindi gli oggetti disegnati così non mancano più (misurato su una PS4 Pro).
+- Dopo questo aggiornamento il primo avvio di ogni gioco è più lungo, una volta sola, perché i suoi shader vengono preparati di nuovo per il nuovo driver.
 
 Per aggiornare dalla 1.0.3 o precedenti, avvia l'aggiornamento una volta a mano, perché il vecchio aggiornamento software non ci riesce: attiva SSH nelle Impostazioni, collegati con `ssh ps5@<indirizzo della PS4>` (password `ps5` se non l'hai cambiata) ed esegui
 
@@ -202,7 +203,7 @@ Per aggiornare dalla 1.0.3 o precedenti, avvia l'aggiornamento una volta a mano,
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Installa tutti gli aggiornamenti mancanti (dalla 1.0.0 o 1.0.1 include i pacchetti del browser della 1.0.2, circa 110 MB), poi riavvia dalla schermata Home. Dalla 1.0.4 l'aggiornamento software nelle Impostazioni funziona. Le nuove installazioni usano il `ps5-ps4-rootfs.tar.xz` della versione 1.0.21.
+Installa tutti gli aggiornamenti mancanti (dalla 1.0.0 o 1.0.1 include i pacchetti del browser della 1.0.2, circa 110 MB), poi riavvia dalla schermata Home. Dalla 1.0.4 l'aggiornamento software nelle Impostazioni funziona. Le nuove installazioni usano il `ps5-ps4-rootfs.tar.xz` della versione 1.0.22.
 
 ## Struttura del progetto
 

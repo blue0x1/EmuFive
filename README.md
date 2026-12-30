@@ -123,7 +123,7 @@ Something not working? See [Troubleshooting](TROUBLESHOOTING.md): the fixes for 
 - **USB drive:** the `PS5` folder at the top of the drive (exFAT is best; NTFS works too).
 - **PS4 drive:** `/user/home/PS5`, copied with GoldHEN FTP (not when EmuFive itself is on a USB drive).
 - **A PC:** a shared folder on Windows or Linux. In Settings, turn on **Use games from PC**, set the address, share and login, then Connect.
-- **`.exfat` images:** a game kept as one `.exfat` file works from the USB drive and the PS4 drive, not from a PC.
+- **`.exfat` images:** a game kept as one `.exfat` file works from the USB drive, the PS4 drive and a PC's shared folder.
 
 ## Games
 
@@ -179,6 +179,7 @@ This project contains no PS5 system software and no games. Use only games you ow
 | Jay and Silent Bob: Chronic Blunt Punch | PS4 Pro | 1.0.17 | Playable, 40–60 FPS with small stutters |
 | Castlevania Dominus Collection | PS4 Pro | 1.0.18 | Playable, 50–60 FPS |
 | Triangle Strategy | PS4 Pro | 1.0.17 | Runs, 5–10 FPS |
+| Teenage Mutant Ninja Turtles: Shredder's Revenge | PS4 Pro | 1.0.22 | Playable, mostly 60 FPS |
 
 </details>
 
@@ -216,14 +217,14 @@ Tested a game? Open an [issue](https://github.com/blue0x1/EmuFive/issues) with t
 
 ## Changelog
 
-### 1.0.21 (2026-12-30)
+### 1.0.22 (2026-12-30)
 
-- **Fixed: big wrong shapes and wrong colors** that could appear with GPU-shared memory on.
-- **Faster in busy scenes.** A second CPU core now prepares the draws. Light scenes stay the same. It belongs to **GPU submit thread** in the game's settings; turn that off if a game has trouble.
-- **Frame generation** (in the game's settings, off by default): draws an extra picture between every two of the game. It looks smoother, but the game itself isn't faster. Best for games with 25 to 50 FPS.
-- **Fan setting** (Settings > System > Fan): the fan can start earlier, at 70, 65 or 60 °C. That's cooler, but louder.
-- **Game files are always read completely.** A read that was cut short is now finished.
-- **New About page.**
+- **`.exfat` games from a PC:** a game kept as one `.exfat` file now also starts from the PC's shared folder.
+- **Fixed: old pictures that stayed on the screen** in some games (PS4 Pro).
+- **Fixed: slow, choppy sound** in some games.
+- **Fixed: some games didn't see the controller.**
+- **New graphics driver:** tessellation and geometry shaders now work, so objects drawn with them are no longer missing (measured on a PS4 Pro).
+- After this update the first start of each game takes longer once, because its shaders are prepared again for the new driver.
 
 To update from 1.0.3 or earlier, start the update once by hand, since the old Software update cannot: turn on SSH in Settings, connect with `ssh ps5@<PS4 address>` (password `ps5` unless you changed it) and run
 
@@ -231,7 +232,7 @@ To update from 1.0.3 or earlier, start the update once by hand, since the old So
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-It installs every update you are missing (from 1.0.0 or 1.0.1 that includes 1.0.2's browser packages, about 110 MB), then restart from the home screen. From 1.0.4 on, Software update in Settings works. New installs use the `ps5-ps4-rootfs.tar.xz` of the 1.0.21 release.
+It installs every update you are missing (from 1.0.0 or 1.0.1 that includes 1.0.2's browser packages, about 110 MB), then restart from the home screen. From 1.0.4 on, Software update in Settings works. New installs use the `ps5-ps4-rootfs.tar.xz` of the 1.0.22 release.
 
 ## Project layout
 

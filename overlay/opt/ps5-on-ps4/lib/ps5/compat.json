@@ -11,7 +11,7 @@
    "title": "Hollow Knight: Silksong",
    "status": "works",
    "console": "PS4 Pro",
-   "version": "1.0.1",
+   "version": "1.0.20",
    "result": "Playable, 60 FPS"
   },
   {
@@ -56,8 +56,8 @@
    "title": "DREDGE",
    "status": "works",
    "console": "PS4 Pro",
-   "version": "1.0.18",
-   "result": "Playable, 30–43 FPS"
+   "version": "1.0.21",
+   "result": "Playable, 33–59 FPS"
   },
   {
    "title": "Mundaun",
@@ -91,8 +91,8 @@
    "title": "Invincible VS",
    "status": "slow",
    "console": "PS4 Pro",
-   "version": "1.0.18",
-   "result": "Runs, 16–20 FPS standing in a fight, 10–13 in action with stutters (picture sharpness 60%); Conquest is black on the right side",
+   "version": "1.0.21",
+   "result": "Runs, 10–15 FPS in a fight with frame generation on, with stutters; Conquest is black on the right side",
    "title_ids": [
     "PPSA30568"
    ]
@@ -178,8 +178,8 @@
    "title": "Dispatch",
    "status": "slow",
    "console": "PS4 Pro",
-   "version": "1.0.15",
-   "result": "Runs, about 35 FPS (45 in the menu), no sound; drops to 11 FPS in fights, then runs out of memory"
+   "version": "1.0.19",
+   "result": "Runs, about 37 FPS with GPU-shared memory off and the TV set to 1080p; runs out of memory after about 5 minutes"
   },
   {
    "title": "SteamWorld Build",
@@ -323,6 +323,13 @@
    "console": "PS4 Pro",
    "version": "1.0.17",
    "result": "Runs, 5–10 FPS"
+  },
+  {
+   "title": "Teenage Mutant Ninja Turtles: Shredder's Revenge",
+   "status": "works",
+   "console": "PS4 Pro",
+   "version": "1.0.22",
+   "result": "Playable, mostly 60 FPS"
   },
   {
    "title": "DRAGON BALL: Sparking! ZERO",

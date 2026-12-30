@@ -131,7 +131,7 @@ Quelque chose ne marche pas ? Voir [Dépannage](TROUBLESHOOTING.fr.md) : les sol
 - **Clé ou disque USB :** le dossier `PS5` à la racine (exFAT de préférence ; NTFS fonctionne aussi).
 - **Disque de la PS4 :** `/user/home/PS5`, copié avec le FTP de GoldHEN (pas quand EmuFive lui-même est sur un disque USB).
 - **Un PC :** un dossier partagé sous Windows ou Linux. Dans Paramètres, activez **Utiliser les jeux du PC**, indiquez l'adresse, le partage et l'identifiant, puis Connecter.
-- **Images `.exfat` :** un jeu gardé dans un seul fichier `.exfat` fonctionne depuis la clé USB et le disque de la PS4, pas depuis un PC.
+- **Images `.exfat` :** un jeu gardé dans un seul fichier `.exfat` fonctionne depuis la clé USB, le disque de la PS4 et le dossier partagé d'un PC.
 
 <a id="games"></a>
 ## Jeux
@@ -164,6 +164,7 @@ Ce projet ne contient aucun logiciel système PS5 ni aucun jeu. N'utilisez que d
 | SteamWorld Build | PS4 Slim | 1.0.15 | Tourne, 6–10 IPS ; le premier lancement prend environ 40 min, les suivants environ 17 min avec Garder les shaders compilés |
 | Bendy: Lone Wolf | PS4 | 1.0.17 | Tourne, environ 21 IPS |
 | Poppy Playtime: Chapter 1 | PS4 | 1.0.17 | Tourne, environ 10 IPS |
+| Teenage Mutant Ninja Turtles: Shredder's Revenge | PS4 Pro | 1.0.22 | Jouable, 60 IPS la plupart du temps |
 
 </details>
 
@@ -187,14 +188,14 @@ Vous avez testé un jeu ? Ouvrez une [issue](https://github.com/blue0x1/EmuFive/
 <a id="changelog"></a>
 ## Journal des modifications
 
-### 1.0.21 (2026-12-30)
+### 1.0.22 (2026-12-30)
 
-- **Corrigé : grandes formes et couleurs fausses** qui pouvaient apparaître avec la mémoire partagée avec le GPU.
-- **Plus rapide dans les scènes chargées.** Un deuxième cœur du processeur prépare maintenant les dessins. Rien ne change dans les scènes légères. C'est lié à **Thread d'envoi GPU** dans les réglages du jeu ; désactivez-le si un jeu pose problème.
-- **Génération d'images** (dans les réglages du jeu, désactivée par défaut) : dessine une image de plus entre deux images du jeu. C'est plus fluide, mais le jeu lui-même n'est pas plus rapide. Idéal pour les jeux entre 25 et 50 IPS.
-- **Réglage du ventilateur** (Paramètres > Système > Ventilateur) : il peut accélérer plus tôt, à 70, 65 ou 60 °C. La console reste plus fraîche, mais fait plus de bruit.
-- **Les fichiers des jeux sont toujours lus en entier.** Une lecture coupée est maintenant terminée.
-- **Nouvelle page À propos.**
+- **Jeux `.exfat` depuis un PC :** un jeu gardé dans un seul fichier `.exfat` démarre maintenant aussi depuis le dossier partagé du PC.
+- **Corrigé : d'anciennes images restaient à l'écran** dans certains jeux (PS4 Pro).
+- **Corrigé : son lent et saccadé** dans certains jeux.
+- **Corrigé : certains jeux ne voyaient pas la manette.**
+- **Nouveau pilote graphique :** la tessellation et les geometry shaders fonctionnent, donc les objets dessinés ainsi ne manquent plus (mesuré sur une PS4 Pro).
+- Après cette mise à jour, le premier démarrage de chaque jeu est plus long, une seule fois : ses shaders sont préparés de nouveau pour le nouveau pilote.
 
 Pour mettre à jour depuis la 1.0.3 ou avant, lancez la mise à jour une fois à la main, car l'ancienne mise à jour du logiciel n'y arrive pas : activez SSH dans les Paramètres, connectez-vous avec `ssh ps5@<adresse de la PS4>` (mot de passe `ps5` si vous ne l'avez pas changé) et lancez
 
@@ -202,7 +203,7 @@ Pour mettre à jour depuis la 1.0.3 ou avant, lancez la mise à jour une fois à
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Elle installe toutes les mises à jour manquantes (depuis la 1.0.0 ou la 1.0.1, cela inclut les paquets du navigateur de la 1.0.2, environ 110 Mo), puis redémarrez depuis l'écran d'accueil. À partir de la 1.0.4, la mise à jour du logiciel dans les Paramètres fonctionne. Les nouvelles installations utilisent le `ps5-ps4-rootfs.tar.xz` de la version 1.0.21.
+Elle installe toutes les mises à jour manquantes (depuis la 1.0.0 ou la 1.0.1, cela inclut les paquets du navigateur de la 1.0.2, environ 110 Mo), puis redémarrez depuis l'écran d'accueil. À partir de la 1.0.4, la mise à jour du logiciel dans les Paramètres fonctionne. Les nouvelles installations utilisent le `ps5-ps4-rootfs.tar.xz` de la version 1.0.22.
 
 ## Organisation du projet
 

@@ -1317,6 +1317,15 @@ def read_first(path):
         return ""
 
 
+def gpu_id():
+    """The GPU's PCI device ID: 0x9924 on a PS4 Pro, 0x9923 on a Slim, 0x9920 on the original PS4."""
+    # card0, not card0-HDMI-A-1 (a connector: its device is not the GPU).
+    for path in sorted(glob.glob("/sys/class/drm/card[0-9]*/device/device")):
+        if "-" not in os.path.basename(os.path.dirname(os.path.dirname(path))):
+            return read_first(path).lower()
+    return ""
+
+
 def system_info():
     info = []
     model = "PS4"
@@ -1326,12 +1335,7 @@ def system_info():
         cores = cpu.count("processor\t:")
     except OSError:
         cores = 0
-    gpu = ""
-    # card0, not card0-HDMI-A-1 (a connector: its device is not the GPU).
-    for path in sorted(glob.glob("/sys/class/drm/card[0-9]*/device/device")):
-        if "-" not in os.path.basename(os.path.dirname(os.path.dirname(path))):
-            gpu = read_first(path).lower()
-            break
+    gpu = gpu_id()
     # Gladius is the Pro's GPU; Liverpool is in the original PS4 (0x9920) and the Slim (0x9923).
     model = {"0x9924": "PS4 Pro", "0x9923": "PS4 Slim", "0x9920": "PS4"}.get(gpu, "PS4")
     info.append(("Console", model + (f", {cores} CPU cores" if cores else "")))

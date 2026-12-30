@@ -131,7 +131,7 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
 - **USB 驱动器：** 驱动器根目录的 `PS5` 文件夹（最好是 exFAT；NTFS 也可以）。
 - **PS4 硬盘：** `/user/home/PS5`，用 GoldHEN FTP 复制进去（EmuFive 本身装在 USB 驱动器上时不可用）。
 - **电脑：** Windows 或 Linux 上的共享文件夹。在设置中打开 **Use games from PC**（使用电脑上的游戏），填写地址、共享和登录信息，然后 Connect（连接）。
-- **`.exfat` 镜像：** 保存为单个 `.exfat` 文件的游戏可以从 USB 驱动器和 PS4 硬盘运行，不能从电脑运行。
+- **`.exfat` 镜像：** 保存为单个 `.exfat` 文件的游戏可以从 USB 驱动器、PS4 硬盘和电脑的共享文件夹运行。
 
 <a id="games"></a>
 ## 游戏
@@ -164,6 +164,7 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
 | SteamWorld Build | PS4 Slim | 1.0.15 | 可运行，6–10 FPS；首次启动约 40 分钟，开启“保留已编译着色器”后再次启动约 17 分钟 |
 | Bendy: Lone Wolf | PS4 | 1.0.17 | 可运行，约 21 FPS |
 | Poppy Playtime: Chapter 1 | PS4 | 1.0.17 | 可运行，约 10 FPS |
+| Teenage Mutant Ninja Turtles: Shredder's Revenge | PS4 Pro | 1.0.22 | 可玩，大部分时间 60 FPS |
 
 </details>
 
@@ -187,14 +188,14 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
 <a id="changelog"></a>
 ## 更新日志
 
-### 1.0.21 (2026-12-30)
+### 1.0.22 (2026-12-30)
 
-- **已修复：大块错误形状和错误颜色。** 开启 GPU 共享内存时可能出现。
-- **复杂场景更快。** 现在由第二个 CPU 核心预先准备绘制，简单场景不变。它随游戏设置中的 **GPU submit thread** 一起开关；如果某个游戏出现问题，请将其关闭。
-- **帧生成**（Frame generation，在游戏设置中，默认关闭）：在游戏的每两帧之间多画一帧。画面更流畅，但游戏本身不会变快。最适合 25 到 50 FPS 的游戏。
-- **风扇设置**（Settings > System > Fan）：风扇可以更早加速，在 70、65 或 60 °C 时启动。温度更低，但噪音更大。
-- **游戏文件始终完整读取。** 中途被截断的读取现在会继续完成。
-- **全新的 About 页面。**
+- **从电脑运行 `.exfat` 游戏：** 保存为单个 `.exfat` 文件的游戏现在也可以从电脑的共享文件夹启动。
+- **已修复：部分游戏中旧画面残留在屏幕上**（PS4 Pro）。
+- **已修复：部分游戏声音缓慢、断续。**
+- **已修复：部分游戏检测不到手柄。**
+- **新的显卡驱动：** 曲面细分和几何着色器现在可以正常工作，用它们绘制的物体不再缺失（在 PS4 Pro 上测得）。
+- 更新后，每个游戏第一次启动会慢一些（仅一次），因为需要为新驱动重新准备着色器。
 
 从 1.0.3 或更早版本更新时，旧的软件更新无法完成，请手动启动一次：在设置中打开 SSH，用 `ssh ps5@<PS4 地址>` 连接（未修改时密码为 `ps5`），然后运行
 
@@ -202,7 +203,7 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-它会安装所有缺少的更新（从 1.0.0 或 1.0.1 更新时包括 1.0.2 的浏览器软件包，约 110 MB），完成后在主屏幕上重启。从 1.0.4 起，设置中的软件更新可以正常使用。新安装请使用 1.0.21 版本中的 `ps5-ps4-rootfs.tar.xz`。
+它会安装所有缺少的更新（从 1.0.0 或 1.0.1 更新时包括 1.0.2 的浏览器软件包，约 110 MB），完成后在主屏幕上重启。从 1.0.4 起，设置中的软件更新可以正常使用。新安装请使用 1.0.22 版本中的 `ps5-ps4-rootfs.tar.xz`。
 
 ## 项目结构
 

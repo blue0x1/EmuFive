@@ -131,7 +131,7 @@ Etwas klappt nicht? Siehe [Fehlerbehebung](TROUBLESHOOTING.de.md): die Lösungen
 - **USB-Laufwerk:** der Ordner `PS5` ganz oben auf dem Laufwerk (exFAT ist am besten; NTFS geht auch).
 - **PS4-Laufwerk:** `/user/home/PS5`, per GoldHEN-FTP kopiert (nicht, wenn EmuFive selbst auf einem USB-Laufwerk ist).
 - **Ein PC:** ein freigegebener Ordner unter Windows oder Linux. In den Einstellungen **Spiele vom PC verwenden** einschalten, Adresse, Freigabe und Anmeldung eintragen, dann Verbinden.
-- **`.exfat`-Images:** ein Spiel als einzelne `.exfat`-Datei läuft vom USB-Laufwerk und vom PS4-Laufwerk, nicht von einem PC.
+- **`.exfat`-Images:** ein Spiel als einzelne `.exfat`-Datei läuft vom USB-Laufwerk, vom PS4-Laufwerk und aus dem freigegebenen Ordner eines PCs.
 
 <a id="games"></a>
 ## Spiele
@@ -164,6 +164,7 @@ Dieses Projekt enthält keine PS5-Systemsoftware und keine Spiele. Verwende nur 
 | SteamWorld Build | PS4 Slim | 1.0.15 | Läuft, 6–10 FPS; der erste Start dauert etwa 40 Min., spätere etwa 17 Min. mit Kompilierte Shader behalten |
 | Bendy: Lone Wolf | PS4 | 1.0.17 | Läuft, etwa 21 FPS |
 | Poppy Playtime: Chapter 1 | PS4 | 1.0.17 | Läuft, etwa 10 FPS |
+| Teenage Mutant Ninja Turtles: Shredder's Revenge | PS4 Pro | 1.0.22 | Spielbar, meist 60 FPS |
 
 </details>
 
@@ -187,14 +188,14 @@ Ein Spiel getestet? Eröffne ein [Issue](https://github.com/blue0x1/EmuFive/issu
 <a id="changelog"></a>
 ## Änderungsprotokoll
 
-### 1.0.21 (2026-12-30)
+### 1.0.22 (2026-12-30)
 
-- **Behoben: große falsche Formen und falsche Farben**, die mit gemeinsamem GPU-Speicher auftreten konnten.
-- **Schneller in vollen Szenen.** Ein zweiter CPU-Kern bereitet jetzt die Zeichenbefehle vor. In leichten Szenen ändert sich nichts. Das gehört zu **GPU-Sende-Thread** in den Spieleinstellungen; schalte es aus, wenn ein Spiel Probleme macht.
-- **Zwischenbilder erzeugen** (in den Spieleinstellungen, standardmäßig aus): zeichnet ein zusätzliches Bild zwischen je zwei Bildern des Spiels. Es sieht flüssiger aus, das Spiel selbst wird aber nicht schneller. Am besten für Spiele mit 25 bis 50 FPS.
-- **Lüftereinstellung** (Einstellungen > System > Lüfter): Der Lüfter kann früher anlaufen, bei 70, 65 oder 60 °C. Das ist kühler, aber lauter.
-- **Spieldateien werden immer vollständig gelesen.** Ein abgebrochener Lesevorgang wird jetzt zu Ende geführt.
-- **Neue Info-Seite.**
+- **`.exfat`-Spiele von einem PC:** Ein Spiel als einzelne `.exfat`-Datei startet jetzt auch aus dem freigegebenen Ordner des PCs.
+- **Behoben: alte Bilder blieben auf dem Bildschirm** in manchen Spielen (PS4 Pro).
+- **Behoben: langsamer, stockender Ton** in manchen Spielen.
+- **Behoben: Manche Spiele erkannten den Controller nicht.**
+- **Neuer Grafiktreiber:** Tessellation und Geometry-Shader funktionieren jetzt, damit gezeichnete Objekte fehlen nicht mehr (auf einer PS4 Pro gemessen).
+- Nach diesem Update dauert der erste Start jedes Spiels einmal länger, weil seine Shader für den neuen Treiber neu vorbereitet werden.
 
 Um von 1.0.3 oder älter zu aktualisieren, starte das Update einmal von Hand, da die alte Softwareaktualisierung es nicht kann: SSH in den Einstellungen einschalten, mit `ssh ps5@<Adresse der PS4>` verbinden (Passwort `ps5`, falls nicht geändert) und ausführen:
 
@@ -202,7 +203,7 @@ Um von 1.0.3 oder älter zu aktualisieren, starte das Update einmal von Hand, da
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Es installiert alle fehlenden Updates (von 1.0.0 oder 1.0.1 aus gehören die Browser-Pakete von 1.0.2 dazu, etwa 110 MB); danach über den Startbildschirm neu starten. Ab 1.0.4 funktioniert die Softwareaktualisierung in den Einstellungen. Neuinstallationen verwenden die `ps5-ps4-rootfs.tar.xz` der Version 1.0.21.
+Es installiert alle fehlenden Updates (von 1.0.0 oder 1.0.1 aus gehören die Browser-Pakete von 1.0.2 dazu, etwa 110 MB); danach über den Startbildschirm neu starten. Ab 1.0.4 funktioniert die Softwareaktualisierung in den Einstellungen. Neuinstallationen verwenden die `ps5-ps4-rootfs.tar.xz` der Version 1.0.22.
 
 ## Projektaufbau
 

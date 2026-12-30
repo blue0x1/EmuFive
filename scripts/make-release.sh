@@ -4,11 +4,13 @@
 # Software update; see overlay/opt/ps5-on-ps4/lib/ps5/update.py):
 #
 #   scripts/make-release.sh VERSION [--since REF] [--kyty FILE] [--post FILE]
-#                           [--restart | --no-restart]
+#                           [--file SOURCE=PATH] [--restart | --no-restart]
 #
 # The pack has the overlay files changed since the last release (the newest version tag, 1.0.0 or v1.0.0, or REF),
 # the ones removed since, and with --kyty a new emulator (out/kytyps5-ps4.tar.xz from
 # scripts/build-kyty.sh). --post adds a script run as root on the PS4 after the files are in.
+# --file adds a file that isn't in overlay/ (a graphics driver: --file x.so=opt/ps4-mesa/lib/x.so);
+# like the overlay's files, the update keeps the old one and Roll back puts it back.
 # The PS4 asks to restart after it when files outside /opt/ps5-on-ps4 (or the session, the PS
 # button menu and the Bluetooth services) changed; --restart / --no-restart say it instead.
 #
@@ -22,14 +24,15 @@ ok()  { printf '\033[1;32m[+]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[-]\033[0m %s\n' "$*" >&2; exit 1; }
 
 VERSION="${1:-}"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "usage: $0 VERSION (like 1.0.1) [--since REF] [--kyty FILE] [--post FILE] [--restart|--no-restart]"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "usage: $0 VERSION (like 1.0.1) [--since REF] [--kyty FILE] [--post FILE] [--file SOURCE=PATH] [--restart|--no-restart]"
 shift
-SINCE="" KYTY="" POST="" RESTART=auto
+SINCE="" KYTY="" POST="" RESTART=auto EXTRA=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --since) SINCE="${2:?}"; shift 2 ;;
         --kyty) KYTY="$(realpath "${2:?}")"; shift 2 ;;
         --post) POST="$(realpath "${2:?}")"; shift 2 ;;
+        --file) EXTRA+=("${2:?}"); shift 2 ;;
         --restart) RESTART=yes; shift ;;
         --no-restart) RESTART=no; shift ;;
         *) die "Unknown option: $1" ;;
@@ -50,6 +53,9 @@ fi
 git rev-parse -q --verify "$SINCE^{commit}" > /dev/null || die "Not a commit or tag: $SINCE"
 [ -z "$KYTY" ] || [ -f "$KYTY" ] || die "No emulator archive: $KYTY"
 [ -z "$POST" ] || [ -f "$POST" ] || die "No post script: $POST"
+for x in "${EXTRA[@]}"; do
+    [[ "$x" == *=[!/]* ]] && [ -f "${x%%=*}" ] || die "--file needs SOURCE=PATH (no / at the start of PATH): $x"
+done
 
 mapfile -t CHANGED < <(git diff --name-only --no-renames --diff-filter=d "$SINCE" HEAD -- overlay | sed 's|^overlay/||')
 mapfile -t REMOVED < <(git diff --name-only --no-renames --diff-filter=D "$SINCE" HEAD -- overlay | sed 's|^overlay/||')
@@ -81,6 +87,11 @@ if [ ${#CHANGED[@]} -gt 0 ]; then
     (cd "$stage/files" && tar --owner=0 --group=0 --numeric-owner --mode=go-w --no-recursion -cf "$stage/files.tar" "${CHANGED[@]}")
     for f in "${CHANGED[@]}"; do echo "    $f"; done
 fi
+for x in "${EXTRA[@]}"; do
+    install -D -m 755 "${x%%=*}" "$stage/files/${x#*=}"
+    tar --owner=0 --group=0 --numeric-owner -rf "$stage/files.tar" -C "$stage/files" "${x#*=}"
+    echo "    file: ${x#*=}"
+done
 for f in "${REMOVED[@]}"; do echo "    removed: $f"; done
 [ -z "$KYTY" ] || { cp "$KYTY" "$stage/kytyps5.tar.xz"; echo "    emulator: $(basename "$KYTY")"; }
 [ -z "$POST" ] || { cp "$POST" "$stage/post.sh"; echo "    post script: $(basename "$POST")"; }
@@ -93,7 +104,7 @@ with open(path, "w") as f:
 EOF
 
 parts=(update.json)
-[ ${#CHANGED[@]} -eq 0 ] || parts+=(files.tar)
+[ ! -f "$stage/files.tar" ] || parts+=(files.tar)
 [ -z "$KYTY" ] || parts+=(kytyps5.tar.xz)
 [ -z "$POST" ] || parts+=(post.sh)
 tar --owner=0 --group=0 --numeric-owner -C "$stage" -cf "$OUT/$PACK" "${parts[@]}"

@@ -131,7 +131,7 @@ Después, ejecuta el payload para iniciar EmuFive (con otros sistemas instalados
 - **Unidad USB:** la carpeta `PS5` en la raíz de la unidad (exFAT es lo mejor; NTFS también sirve).
 - **Disco de la PS4:** `/user/home/PS5`, copiado con el FTP de GoldHEN (no si EmuFive está instalado en una unidad USB).
 - **Un PC:** una carpeta compartida en Windows o Linux. En Ajustes, activa **Usar juegos del PC**, pon la dirección, la carpeta compartida y el usuario, y luego Conectar.
-- **Imágenes `.exfat`:** un juego guardado como un solo archivo `.exfat` funciona desde la unidad USB y el disco de la PS4, no desde un PC.
+- **Imágenes `.exfat`:** un juego guardado como un solo archivo `.exfat` funciona desde la unidad USB, el disco de la PS4 y la carpeta compartida de un PC.
 
 <a id="games"></a>
 ## Juegos
@@ -164,6 +164,7 @@ Este proyecto no contiene software de sistema de PS5 ni juegos. Usa solo juegos 
 | SteamWorld Build | PS4 Slim | 1.0.15 | Funciona, 6–10 FPS; el primer inicio tarda unos 40 min, los siguientes unos 17 min con Guardar los shaders compilados |
 | Bendy: Lone Wolf | PS4 | 1.0.17 | Funciona, unos 21 FPS |
 | Poppy Playtime: Chapter 1 | PS4 | 1.0.17 | Funciona, unos 10 FPS |
+| Teenage Mutant Ninja Turtles: Shredder's Revenge | PS4 Pro | 1.0.22 | Jugable, casi siempre a 60 FPS |
 
 </details>
 
@@ -187,14 +188,14 @@ Este proyecto no contiene software de sistema de PS5 ni juegos. Usa solo juegos 
 <a id="changelog"></a>
 ## Registro de cambios
 
-### 1.0.21 (2026-12-30)
+### 1.0.22 (2026-12-30)
 
-- **Corregido: formas grandes y colores incorrectos** que podían aparecer con la memoria compartida con la GPU.
-- **Más rápido en escenas cargadas.** Un segundo núcleo de la CPU prepara ahora los dibujos. Las escenas ligeras no cambian. Va con **Hilo de envío de GPU** en los ajustes del juego; desactívalo si un juego da problemas.
-- **Generación de fotogramas** (en los ajustes del juego, desactivada por defecto): dibuja una imagen extra entre cada dos del juego. Se ve más fluido, pero el juego en sí no va más rápido. Ideal para juegos de 25 a 50 FPS.
-- **Ajuste del ventilador** (Ajustes > Sistema > Ventilador): puede acelerar antes, a 70, 65 o 60 °C. La consola está más fresca, pero hace más ruido.
-- **Los archivos de los juegos siempre se leen completos.** Una lectura cortada ahora se termina.
-- **Nueva página Acerca de.**
+- **Juegos `.exfat` desde un PC:** un juego guardado como un solo archivo `.exfat` ahora también arranca desde la carpeta compartida del PC.
+- **Corregido: imágenes antiguas que se quedaban en la pantalla** en algunos juegos (PS4 Pro).
+- **Corregido: sonido lento y entrecortado** en algunos juegos.
+- **Corregido: algunos juegos no detectaban el mando.**
+- **Nuevo controlador gráfico:** la teselación y los geometry shaders ya funcionan, así que los objetos dibujados con ellos ya no faltan (medido en una PS4 Pro).
+- Tras esta actualización, el primer arranque de cada juego tarda más una sola vez, porque sus shaders se preparan de nuevo para el nuevo controlador.
 
 Para actualizar desde la 1.0.3 o anteriores, inicia la actualización una vez a mano, porque la actualización de software antigua no puede: activa SSH en Ajustes, conéctate con `ssh ps5@<dirección de la PS4>` (contraseña `ps5` si no la cambiaste) y ejecuta
 
@@ -202,7 +203,7 @@ Para actualizar desde la 1.0.3 o anteriores, inicia la actualización una vez a 
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Instala todas las actualizaciones que faltan (desde la 1.0.0 o la 1.0.1 eso incluye los paquetes del navegador de la 1.0.2, unos 110 MB); después reinicia desde la pantalla de inicio. Desde la 1.0.4, la actualización de software en Ajustes funciona. Las instalaciones nuevas usan el `ps5-ps4-rootfs.tar.xz` de la versión 1.0.21.
+Instala todas las actualizaciones que faltan (desde la 1.0.0 o la 1.0.1 eso incluye los paquetes del navegador de la 1.0.2, unos 110 MB); después reinicia desde la pantalla de inicio. Desde la 1.0.4, la actualización de software en Ajustes funciona. Las instalaciones nuevas usan el `ps5-ps4-rootfs.tar.xz` de la versión 1.0.22.
 
 ## Estructura del proyecto
 

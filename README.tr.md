@@ -131,7 +131,7 @@ Bir şey çalışmıyor mu? [Sorun giderme](TROUBLESHOOTING.tr.md) sayfasına ba
 - **USB sürücü:** sürücünün en üstündeki `PS5` klasörü (en iyisi exFAT; NTFS de olur).
 - **PS4 diski:** GoldHEN FTP ile kopyalanan `/user/home/PS5` (EmuFive'ın kendisi USB sürücüdeyse olmaz).
 - **Bir PC:** Windows veya Linux'ta paylaşılan bir klasör. Ayarlar'da **PC'deki oyunları kullan**'ı açın, adresi, paylaşımı ve girişi yazın, sonra Bağlan.
-- **`.exfat` imajları:** tek bir `.exfat` dosyası olarak saklanan oyun USB sürücüden ve PS4 diskinden çalışır, PC'den çalışmaz.
+- **`.exfat` imajları:** tek bir `.exfat` dosyası olarak saklanan oyun USB sürücüden, PS4 diskinden ve PC'nin paylaşılan klasöründen çalışır.
 
 <a id="games"></a>
 ## Oyunlar
@@ -164,6 +164,7 @@ Bu proje hiçbir PS5 sistem yazılımı ve hiçbir oyun içermez. Yalnızca sahi
 | SteamWorld Build | PS4 Slim | 1.0.15 | Çalışıyor, 6–10 FPS; ilk açılış yaklaşık 40 dk, sonrakiler Derlenmiş gölgelendiricileri sakla ile yaklaşık 17 dk sürüyor |
 | Bendy: Lone Wolf | PS4 | 1.0.17 | Çalışıyor, yaklaşık 21 FPS |
 | Poppy Playtime: Chapter 1 | PS4 | 1.0.17 | Çalışıyor, yaklaşık 10 FPS |
+| Teenage Mutant Ninja Turtles: Shredder's Revenge | PS4 Pro | 1.0.22 | Oynanabilir, çoğunlukla 60 FPS |
 
 </details>
 
@@ -187,14 +188,14 @@ Bir oyun mu denediniz? Oyunu, oyun kimliğini, konsol modelinizi, EmuFive sürü
 <a id="changelog"></a>
 ## Değişiklik günlüğü
 
-### 1.0.21 (2026-12-30)
+### 1.0.22 (2026-12-30)
 
-- **Düzeltildi: büyük yanlış şekiller ve yanlış renkler.** GPU ile paylaşılan bellek açıkken görülebiliyordu.
-- **Yoğun sahnelerde daha hızlı.** Artık ikinci bir CPU çekirdeği çizimleri hazırlıyor. Hafif sahneler aynı kalıyor. Oyun ayarlarındaki **GPU gönderim iş parçacığı** ile birlikte çalışır; bir oyun sorun çıkarırsa kapatın.
-- **Kare üretimi** (oyun ayarlarında, varsayılan olarak kapalı): oyunun her iki karesi arasına fazladan bir kare çizer. Daha akıcı görünür ama oyunun kendisi hızlanmaz. 25 ile 50 FPS arasındaki oyunlar için en uygunudur.
-- **Fan ayarı** (Ayarlar > Sistem > Fan): fan daha erken, 70, 65 veya 60 °C'de hızlanabilir. Konsol daha serin olur ama daha çok ses çıkarır.
-- **Oyun dosyaları artık her zaman tam okunuyor.** Yarıda kesilen okuma tamamlanıyor.
-- **Yeni Hakkında sayfası.**
+- **PC'den `.exfat` oyunlar:** tek bir `.exfat` dosyası olarak saklanan oyun artık PC'nin paylaşılan klasöründen de başlıyor.
+- **Düzeltildi: bazı oyunlarda eski görüntüler ekranda kalıyordu** (PS4 Pro).
+- **Düzeltildi: bazı oyunlarda yavaş ve kesik ses.**
+- **Düzeltildi: bazı oyunlar kontrolcüyü görmüyordu.**
+- **Yeni grafik sürücüsü:** tessellation ve geometry shader artık çalışıyor, bunlarla çizilen nesneler artık eksik değil (PS4 Pro'da ölçüldü).
+- Bu güncellemeden sonra her oyunun ilk açılışı bir kez daha uzun sürer, çünkü shader'ları yeni sürücü için yeniden hazırlanır.
 
 1.0.3 veya önceki bir sürümden güncellemek için, eski yazılım güncellemesi bunu yapamadığından güncellemeyi bir kez elle başlatın: Ayarlar'da SSH'yi açın, `ssh ps5@<PS4 adresi>` ile bağlanın (değiştirmediyseniz parola `ps5`) ve çalıştırın:
 
@@ -202,7 +203,7 @@ Bir oyun mu denediniz? Oyunu, oyun kimliğini, konsol modelinizi, EmuFive sürü
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Eksik tüm güncellemeleri kurar (1.0.0 veya 1.0.1'den buna 1.0.2'nin yaklaşık 110 MB'lık tarayıcı paketleri dahildir); ardından ana ekrandan yeniden başlatın. 1.0.4'ten itibaren Ayarlar'daki yazılım güncellemesi çalışır. Yeni kurulumlar 1.0.21 sürümündeki `ps5-ps4-rootfs.tar.xz` dosyasını kullanır.
+Eksik tüm güncellemeleri kurar (1.0.0 veya 1.0.1'den buna 1.0.2'nin yaklaşık 110 MB'lık tarayıcı paketleri dahildir); ardından ana ekrandan yeniden başlatın. 1.0.4'ten itibaren Ayarlar'daki yazılım güncellemesi çalışır. Yeni kurulumlar 1.0.22 sürümündeki `ps5-ps4-rootfs.tar.xz` dosyasını kullanır.
 
 ## Proje yapısı
 
