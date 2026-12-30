@@ -1,0 +1,87 @@
+From: Chokri Hammedi <52697989+blue0x1@users.noreply.github.com>
+Subject: [PATCH] bufferCache: let go of GPU-shared buffers when the game unmaps their memory
+
+A direct buffer is tied to the memory behind an address, not to the address. When
+the game unmapped it and mapped other memory there, the buffer stayed and the GPU
+read the old place: big wrong shapes and wrong colors in DREDGE on some starts.
+The buffers now go with the memory, and the next use binds what is there then.
+
+DREDGE does this up to 64 times in 13 minutes. No glitch in two starts of 13 minutes.
+
+diff --git a/src/graphics/host_gpu/renderer/cache/bufferCache.cpp b/src/graphics/host_gpu/renderer/cache/bufferCache.cpp
+index c867e76b..430191cc 100644
+--- a/src/graphics/host_gpu/renderer/cache/bufferCache.cpp
++++ b/src/graphics/host_gpu/renderer/cache/bufferCache.cpp
+@@ -19,6 +19,7 @@
+ #include "kernel/memory.h"
+ 
+ #include <algorithm>
++#include <bit>
+ #include <chrono>
+ #include <cinttypes>
+ #include <cstdio>
+@@ -863,6 +864,38 @@ std::pair<Buffer*, uint64_t> BufferCache::ObtainBufferForImage(uint64_t vaddr, u
+ 	});
+ }
+ 
++void BufferCache::ForgetDirectBuffers(uint64_t vaddr, uint64_t size) {
++	if (m_direct_page == 0 || !m_scheduler.Active()) {
++		return;
++	}
++	std::vector<BufferId> ids;
++	for (auto it = m_buffers.lower_bound(vaddr + size); it != m_buffers.begin();) {
++		const auto& [address, id] = *--it;
++		const auto& buffer        = m_slot_buffers[id];
++		if (address + buffer.Size() <= vaddr) {
++			break;
++		}
++		if (buffer.IsDirect()) {
++			ids.push_back(id);
++		}
++	}
++	for (const auto id: ids) {
++		const auto address = m_slot_buffers[id].CpuAddress();
++		const auto bytes   = m_slot_buffers[id].Size();
++		DeleteBuffer(id);
++		QueueBdaSync(address, bytes); // Its pages outside the range are still mapped.
++	}
++	if (!ids.empty()) {
++		static uint64_t count = 0;
++		const auto      before = std::exchange(count, count + ids.size());
++		if (before == 0 || std::bit_width(before) != std::bit_width(count)) {
++			Log::WriteToConsoleAndLog(fmt::format(
++			    "GPU-shared memory: {} buffers let go so far, the game unmapped their memory\n",
++			    count));
++		}
++	}
++}
++
+ void BufferCache::FillBuffer(uint64_t vaddr, uint64_t size, uint32_t value, bool is_gds) {
+ 	if ((vaddr & 3u) != 0 || size == 0 || (size & 3u) != 0 || size > UINT64_MAX - vaddr) {
+ 		EXIT("BufferCache: fill range must be dword aligned\n");
+diff --git a/src/graphics/host_gpu/renderer/cache/bufferCache.h b/src/graphics/host_gpu/renderer/cache/bufferCache.h
+index 82c11fa9..b309830c 100644
+--- a/src/graphics/host_gpu/renderer/cache/bufferCache.h
++++ b/src/graphics/host_gpu/renderer/cache/bufferCache.h
+@@ -61,6 +61,9 @@ public:
+ 	KYTY_CLASS_NO_COPY(BufferCache);
+ 
+ 	void                   InvalidateMemory(uint64_t vaddr, uint64_t size);
++	// EmuFive GPU-shared memory: the guest range is about to lose its memory. A direct buffer is
++	// tied to that memory, not to the address, so it goes; the next use binds what is there then.
++	void                   ForgetDirectBuffers(uint64_t vaddr, uint64_t size);
+ 	void                   ReadMemory(uint64_t vaddr, uint64_t size, bool is_write = false);
+ 	// Ends the draw window, whose draws share the stream copies of CPU-written ranges.
+ 	void                   EndDrawWindow();
+diff --git a/src/graphics/host_gpu/renderer/renderContext.cpp b/src/graphics/host_gpu/renderer/renderContext.cpp
+index a349852c..cf0fcbc1 100644
+--- a/src/graphics/host_gpu/renderer/renderContext.cpp
++++ b/src/graphics/host_gpu/renderer/renderContext.cpp
+@@ -151,6 +151,7 @@ void RenderContext::UnmapMemory(uint64_t vaddr, uint64_t size) {
+ 		}
+ 		m_buffer_cache.InvalidateMemory(vaddr, size);
+ 		m_texture_cache.UnmapMemory(vaddr, size);
++		m_buffer_cache.ForgetDirectBuffers(vaddr, size);
+ 		m_image_heap.UnmapMemory(vaddr, size);
+ 		std::lock_guard lock(m_mapped_ranges_mutex);
+ 		m_mapped_ranges.Subtract(vaddr, size);
