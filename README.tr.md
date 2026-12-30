@@ -144,14 +144,14 @@ Bu proje hiçbir PS5 sistem yazılımı ve hiçbir oyun içermez. Yalnızca sahi
 | Oyun | Konsol | EmuFive | Sonuç |
 |---|---|---|---|
 | God of War Sons of Sparta | PS4 Pro | 1.0.0 | Oynanabilir, yaklaşık 40 FPS ve üstü |
-| Hollow Knight: Silksong | PS4 Pro | 1.0.1 | Oynanabilir, 60 FPS |
+| Hollow Knight: Silksong | PS4 Pro | 1.0.20 | Oynanabilir, 60 FPS |
 | Plants vs. Zombies: Replanted | PS4 Pro | 1.0.4 | Oynanabilir, sabit 60 FPS |
 | Vampire Survivors | PS4 Slim | 1.0.4 | Oynanabilir, kararlı 60 FPS |
 | My Little Puppy | PS4 Slim | 1.0.6 | Çalışıyor, 3–15 FPS (boş alanlarda 20–25) |
-| DREDGE | PS4 Pro | 1.0.18 | Oynanabilir, 30–43 FPS |
+| DREDGE | PS4 Pro | 1.0.21 | Oynanabilir, 33–59 FPS |
 | Animal Well | PS4 Pro | 1.0.9 | Oynanabilir, 42–44 FPS |
 | Teardown | PS4 Pro | 1.0.18 | Çalışıyor, GPU ile paylaşılan bellekle oyunda yaklaşık 18 FPS |
-| Invincible VS | PS4 Pro | 1.0.18 | Çalışıyor, dövüşte dururken 16–20 FPS, hareket hâlinde takılmalarla 10–13 (görüntü keskinliği %60); Conquest sağ tarafta siyah görünüyor |
+| Invincible VS | PS4 Pro | 1.0.21 | Çalışıyor, kare üretimi açıkken dövüşte 10–15 FPS, takılmalarla; Conquest sağ tarafta siyah görünüyor |
 | Blue Prince | PS4 Pro | 1.0.10 | Oynanabilir, yaklaşık 25 FPS |
 | Wytchwood | PS4 Pro | 1.0.10 | Oynanabilir, kararlı 30 FPS |
 | Hades II | PS4 Slim | 1.0.10 | Çalışıyor, oyunda 20–25 FPS (menülerde 10–15), takılmalar var |
@@ -187,13 +187,14 @@ Bir oyun mu denediniz? Oyunu, oyun kimliğini, konsol modelinizi, EmuFive sürü
 <a id="changelog"></a>
 ## Değişiklik günlüğü
 
-### 1.0.20 (2026-12-29)
+### 1.0.21 (2026-12-30)
 
-- **Hileli oyunlar daha sorunsuz başlıyor.** Artık hiç ağ olmaması yerine kendilerine ait boş bir ağları var. Bu, It Takes Two'nun başlangıçta kapanmasını düzeltmeli (henüz doğrulanmadı). Hileler yine internete veya ev ağınıza ulaşamaz ve hileler açıkken çevrimiçi oyun kapalı kalır.
-- **Hileler yalnızca uydukları yerde kullanılır.** Bir hile dosyası oyuna uymuyorsa oyun onsuz başlar ve bir mesaj bunu bildirir. Bu, Choo-Choo Charles'ın başlangıçtaki çökmesini düzeltmeli.
-- **Küçük sistem disklerinde de takas dosyası.** Büyük oyunların belleği orada birkaç dakika sonra bitiyordu. Artık yere göre 4, 3 veya 2 GB'tır ve yer yoksa bir mesaj çıkar.
-- Tek bir oyun için **Derlenmiş gölgelendiricileri sil**: oyunu seçin ve OPTIONS'a basın. USB'ye aktarma artık hilelerle çalışan oyunları da içerir.
-- **Oyun kolu:** bir tuş basılıyken oyun kolu yeniden atandığında öykünücü artık kapanmaz.
+- **Düzeltildi: büyük yanlış şekiller ve yanlış renkler.** GPU ile paylaşılan bellek açıkken, örneğin DREDGE'de görülebiliyordu.
+- **Yoğun sahnelerde daha hızlı.** Artık ikinci bir CPU çekirdeği çizimleri hazırlıyor: DREDGE en yavaş görünümlerinde yaklaşık 32'den 34 FPS'ye çıktı. Hafif sahneler aynı kalıyor. Oyun ayarlarındaki **GPU gönderim iş parçacığı** ile birlikte çalışır; bir oyun sorun çıkarırsa kapatın.
+- **Kare üretimi** (oyun ayarlarında, varsayılan olarak kapalı): oyunun her iki karesi arasına fazladan bir kare çizer. Daha akıcı görünür ama oyunun kendisi hızlanmaz. 25 ile 50 FPS arasındaki oyunlar için en uygunudur.
+- **Fan ayarı** (Ayarlar > Sistem > Fan): fan daha erken, 70, 65 veya 60 °C'de hızlanabilir. Konsol daha serin olur ama daha çok ses çıkarır.
+- **Oyun dosyaları artık her zaman tam okunuyor.** Yarıda kesilen okuma tamamlanıyor.
+- **Yeni Hakkında sayfası.**
 
 1.0.3 veya önceki bir sürümden güncellemek için, eski yazılım güncellemesi bunu yapamadığından güncellemeyi bir kez elle başlatın: Ayarlar'da SSH'yi açın, `ssh ps5@<PS4 adresi>` ile bağlanın (değiştirmediyseniz parola `ps5`) ve çalıştırın:
 
@@ -201,7 +202,7 @@ Bir oyun mu denediniz? Oyunu, oyun kimliğini, konsol modelinizi, EmuFive sürü
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Eksik tüm güncellemeleri kurar (1.0.0 veya 1.0.1'den buna 1.0.2'nin yaklaşık 110 MB'lık tarayıcı paketleri dahildir); ardından ana ekrandan yeniden başlatın. 1.0.4'ten itibaren Ayarlar'daki yazılım güncellemesi çalışır. Yeni kurulumlar 1.0.20 sürümündeki `ps5-ps4-rootfs.tar.xz` dosyasını kullanır.
+Eksik tüm güncellemeleri kurar (1.0.0 veya 1.0.1'den buna 1.0.2'nin yaklaşık 110 MB'lık tarayıcı paketleri dahildir); ardından ana ekrandan yeniden başlatın. 1.0.4'ten itibaren Ayarlar'daki yazılım güncellemesi çalışır. Yeni kurulumlar 1.0.21 sürümündeki `ps5-ps4-rootfs.tar.xz` dosyasını kullanır.
 
 ## Proje yapısı
 

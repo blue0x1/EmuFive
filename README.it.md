@@ -144,14 +144,14 @@ Questo progetto non contiene software di sistema PS5 né giochi. Usa solo giochi
 | Gioco | Console | EmuFive | Risultato |
 |---|---|---|---|
 | God of War Sons of Sparta | PS4 Pro | 1.0.0 | Giocabile, circa 40 FPS e più |
-| Hollow Knight: Silksong | PS4 Pro | 1.0.1 | Giocabile, 60 FPS |
+| Hollow Knight: Silksong | PS4 Pro | 1.0.20 | Giocabile, 60 FPS |
 | Plants vs. Zombies: Replanted | PS4 Pro | 1.0.4 | Giocabile, 60 FPS fissi |
 | Vampire Survivors | PS4 Slim | 1.0.4 | Giocabile, 60 FPS stabili |
 | My Little Puppy | PS4 Slim | 1.0.6 | Funziona, 3–15 FPS (20–25 nelle zone vuote) |
-| DREDGE | PS4 Pro | 1.0.18 | Giocabile, 30–43 FPS |
+| DREDGE | PS4 Pro | 1.0.21 | Giocabile, 33–59 FPS |
 | Animal Well | PS4 Pro | 1.0.9 | Giocabile, 42–44 FPS |
 | Teardown | PS4 Pro | 1.0.18 | Funziona, circa 18 FPS in gioco con la memoria condivisa con la GPU |
-| Invincible VS | PS4 Pro | 1.0.18 | Funziona, 16–20 FPS da fermi in combattimento, 10–13 in azione con scatti (nitidezza dell'immagine 60%); Conquest è nero sul lato destro |
+| Invincible VS | PS4 Pro | 1.0.21 | Funziona, 10–15 FPS in combattimento con la generazione di fotogrammi, con scatti; Conquest è nero sul lato destro |
 | Blue Prince | PS4 Pro | 1.0.10 | Giocabile, circa 25 FPS |
 | Wytchwood | PS4 Pro | 1.0.10 | Giocabile, 30 FPS stabili |
 | Hades II | PS4 Slim | 1.0.10 | Funziona, 20–25 FPS in gioco (10–15 nei menu), scatti |
@@ -187,13 +187,14 @@ Hai provato un gioco? Apri una [issue](https://github.com/blue0x1/EmuFive/issues
 <a id="changelog"></a>
 ## Registro delle modifiche
 
-### 1.0.20 (2026-12-29)
+### 1.0.21 (2026-12-30)
 
-- **I giochi con trucchi si avviano meglio.** Ora hanno una propria rete vuota invece di nessuna rete, il che dovrebbe correggere la chiusura di It Takes Two all'avvio (non ancora confermato). I trucchi non possono comunque raggiungere Internet o la rete di casa, e il gioco online resta disattivato con i trucchi.
-- **I trucchi si usano solo dove corrispondono.** Se un file non corrisponde al gioco, questo parte senza e un messaggio te lo dice. Questo dovrebbe correggere il blocco all'avvio di Choo-Choo Charles.
-- **File di swap anche sui dischi di sistema piccoli.** Lì i giochi grandi finivano la memoria dopo pochi minuti. Ora è di 4, 3 o 2 GB, secondo lo spazio, e un messaggio avvisa se non c'è posto.
-- **Elimina gli shader compilati** di un solo gioco: selezionalo e premi OPTIONS. L'esportazione degli shader su USB ora include i giochi avviati con i trucchi.
-- **Controller:** l'emulatore non si chiude più quando il controller viene riassegnato mentre un tasto è premuto.
+- **Corretto: grandi forme e colori sbagliati** che potevano apparire con la memoria condivisa con la GPU, per esempio in DREDGE.
+- **Più veloce nelle scene affollate.** Un secondo core della CPU ora prepara i disegni: DREDGE è passato da circa 32 a 34 FPS nelle viste più lente. Le scene leggere restano uguali. Fa parte di **Thread di invio GPU** nelle impostazioni del gioco; disattivalo se un gioco ha problemi.
+- **Generazione di fotogrammi** (nelle impostazioni del gioco, disattivata di base): disegna un'immagine in più ogni due del gioco. È più fluido, ma il gioco in sé non è più veloce. Ideale per giochi tra 25 e 50 FPS.
+- **Impostazione della ventola** (Impostazioni > Sistema > Ventola): può accelerare prima, a 70, 65 o 60 °C. La console è più fresca, ma più rumorosa.
+- **I file dei giochi vengono sempre letti per intero.** Una lettura interrotta ora viene completata.
+- **Nuova pagina Informazioni.**
 
 Per aggiornare dalla 1.0.3 o precedenti, avvia l'aggiornamento una volta a mano, perché il vecchio aggiornamento software non ci riesce: attiva SSH nelle Impostazioni, collegati con `ssh ps5@<indirizzo della PS4>` (password `ps5` se non l'hai cambiata) ed esegui
 
@@ -201,7 +202,7 @@ Per aggiornare dalla 1.0.3 o precedenti, avvia l'aggiornamento una volta a mano,
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Installa tutti gli aggiornamenti mancanti (dalla 1.0.0 o 1.0.1 include i pacchetti del browser della 1.0.2, circa 110 MB), poi riavvia dalla schermata Home. Dalla 1.0.4 l'aggiornamento software nelle Impostazioni funziona. Le nuove installazioni usano il `ps5-ps4-rootfs.tar.xz` della versione 1.0.20.
+Installa tutti gli aggiornamenti mancanti (dalla 1.0.0 o 1.0.1 include i pacchetti del browser della 1.0.2, circa 110 MB), poi riavvia dalla schermata Home. Dalla 1.0.4 l'aggiornamento software nelle Impostazioni funziona. Le nuove installazioni usano il `ps5-ps4-rootfs.tar.xz` della versione 1.0.21.
 
 ## Struttura del progetto
 

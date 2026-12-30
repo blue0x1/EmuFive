@@ -144,14 +144,14 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
 | 游戏 | 主机 | EmuFive | 结果 |
 |---|---|---|---|
 | God of War Sons of Sparta | PS4 Pro | 1.0.0 | 可玩，约 40 FPS 及以上 |
-| Hollow Knight: Silksong | PS4 Pro | 1.0.1 | 可玩，60 FPS |
+| Hollow Knight: Silksong | PS4 Pro | 1.0.20 | 可玩，60 FPS |
 | Plants vs. Zombies: Replanted | PS4 Pro | 1.0.4 | 可玩，锁定 60 FPS |
 | Vampire Survivors | PS4 Slim | 1.0.4 | 可玩，稳定 60 FPS |
 | My Little Puppy | PS4 Slim | 1.0.6 | 可运行，3–15 FPS（空旷区域 20–25） |
-| DREDGE | PS4 Pro | 1.0.18 | 可玩，30–43 FPS |
+| DREDGE | PS4 Pro | 1.0.21 | 可玩，33–59 FPS |
 | Animal Well | PS4 Pro | 1.0.9 | 可玩，42–44 FPS |
 | Teardown | PS4 Pro | 1.0.18 | 可运行，使用 GPU 共享内存时游戏中约 18 FPS |
-| Invincible VS | PS4 Pro | 1.0.18 | 可运行，战斗中站立时 16–20 FPS，动作时 10–13 FPS 且有卡顿（画面清晰度 60%）；Conquest 在右侧时显示为黑色 |
+| Invincible VS | PS4 Pro | 1.0.21 | 可运行，开启帧生成时战斗中 10–15 FPS，有卡顿；Conquest 在右侧时显示为黑色 |
 | Blue Prince | PS4 Pro | 1.0.10 | 可玩，约 25 FPS |
 | Wytchwood | PS4 Pro | 1.0.10 | 可玩，稳定 30 FPS |
 | Hades II | PS4 Slim | 1.0.10 | 可运行，游戏中 20–25 FPS（菜单 10–15），有卡顿 |
@@ -187,13 +187,14 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
 <a id="changelog"></a>
 ## 更新日志
 
-### 1.0.20 (2026-12-29)
+### 1.0.21 (2026-12-30)
 
-- **带作弊的游戏启动更可靠。** 它们现在有自己的空网络，而不是完全没有网络，这应能修复 It Takes Two 启动时关闭的问题（尚未确认）。作弊仍然无法访问互联网或家庭网络，开启作弊时在线游戏保持关闭。
-- **作弊只在匹配的位置使用。** 如果作弊文件与游戏不符，游戏会不带作弊启动，并显示提示。这应能修复 Choo-Choo Charles 启动时的崩溃。
-- **小系统盘也有交换文件。** 之前大型游戏在这种磁盘上几分钟后会耗尽内存。现在根据空间使用 4、3 或 2 GB，空间不足时会显示提示。
-- **删除已编译的着色器（Delete compiled shaders）**，可针对单个游戏：选中游戏并按 OPTIONS。导出着色器到 USB 现在也包括带作弊运行过的游戏。
-- **手柄：** 按住按键时重新分配手柄，模拟器不再关闭。
+- **已修复：大块错误形状和错误颜色。** 开启 GPU 共享内存时可能出现，例如在 DREDGE 中。
+- **复杂场景更快。** 现在由第二个 CPU 核心预先准备绘制：DREDGE 在最慢的画面中从约 32 FPS 提升到 34 FPS，简单场景不变。它随游戏设置中的 **GPU submit thread** 一起开关；如果某个游戏出现问题，请将其关闭。
+- **帧生成**（Frame generation，在游戏设置中，默认关闭）：在游戏的每两帧之间多画一帧。画面更流畅，但游戏本身不会变快。最适合 25 到 50 FPS 的游戏。
+- **风扇设置**（Settings > System > Fan）：风扇可以更早加速，在 70、65 或 60 °C 时启动。温度更低，但噪音更大。
+- **游戏文件始终完整读取。** 中途被截断的读取现在会继续完成。
+- **全新的 About 页面。**
 
 从 1.0.3 或更早版本更新时，旧的软件更新无法完成，请手动启动一次：在设置中打开 SSH，用 `ssh ps5@<PS4 地址>` 连接（未修改时密码为 `ps5`），然后运行
 
@@ -201,7 +202,7 @@ EmuFive 和其他 Linux 系统一样，通过 [PS4 Multiboot](https://github.com
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-它会安装所有缺少的更新（从 1.0.0 或 1.0.1 更新时包括 1.0.2 的浏览器软件包，约 110 MB），完成后在主屏幕上重启。从 1.0.4 起，设置中的软件更新可以正常使用。新安装请使用 1.0.20 版本中的 `ps5-ps4-rootfs.tar.xz`。
+它会安装所有缺少的更新（从 1.0.0 或 1.0.1 更新时包括 1.0.2 的浏览器软件包，约 110 MB），完成后在主屏幕上重启。从 1.0.4 起，设置中的软件更新可以正常使用。新安装请使用 1.0.21 版本中的 `ps5-ps4-rootfs.tar.xz`。
 
 ## 项目结构
 

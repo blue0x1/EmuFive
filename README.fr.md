@@ -144,14 +144,14 @@ Ce projet ne contient aucun logiciel système PS5 ni aucun jeu. N'utilisez que d
 | Jeu | Console | EmuFive | Résultat |
 |---|---|---|---|
 | God of War Sons of Sparta | PS4 Pro | 1.0.0 | Jouable, environ 40 IPS et plus |
-| Hollow Knight: Silksong | PS4 Pro | 1.0.1 | Jouable, 60 IPS |
+| Hollow Knight: Silksong | PS4 Pro | 1.0.20 | Jouable, 60 IPS |
 | Plants vs. Zombies: Replanted | PS4 Pro | 1.0.4 | Jouable, 60 IPS verrouillés |
 | Vampire Survivors | PS4 Slim | 1.0.4 | Jouable, 60 IPS stables |
 | My Little Puppy | PS4 Slim | 1.0.6 | Tourne, 3–15 IPS (20–25 dans les zones vides) |
-| DREDGE | PS4 Pro | 1.0.18 | Jouable, 30–43 IPS |
+| DREDGE | PS4 Pro | 1.0.21 | Jouable, 33–59 IPS |
 | Animal Well | PS4 Pro | 1.0.9 | Jouable, 42–44 IPS |
 | Teardown | PS4 Pro | 1.0.18 | Tourne, environ 18 IPS en jeu avec la mémoire partagée avec le GPU |
-| Invincible VS | PS4 Pro | 1.0.18 | Tourne, 16–20 IPS à l'arrêt en combat, 10–13 en action avec des saccades (netteté de l'image 60 %) ; Conquest est noir du côté droit |
+| Invincible VS | PS4 Pro | 1.0.21 | Tourne, 10–15 IPS en combat avec la génération d'images, avec des saccades ; Conquest est noir du côté droit |
 | Blue Prince | PS4 Pro | 1.0.10 | Jouable, environ 25 IPS |
 | Wytchwood | PS4 Pro | 1.0.10 | Jouable, 30 IPS stables |
 | Hades II | PS4 Slim | 1.0.10 | Tourne, 20–25 IPS en jeu (10–15 dans les menus), saccades |
@@ -187,13 +187,14 @@ Vous avez testé un jeu ? Ouvrez une [issue](https://github.com/blue0x1/EmuFive/
 <a id="changelog"></a>
 ## Journal des modifications
 
-### 1.0.20 (2026-12-29)
+### 1.0.21 (2026-12-30)
 
-- **Les jeux avec triche démarrent mieux.** Ils ont maintenant leur propre réseau vide au lieu d'aucun réseau, ce qui devrait corriger la fermeture de It Takes Two au démarrage (pas encore confirmé). Les codes ne peuvent toujours pas atteindre Internet ni votre réseau local, et le jeu en ligne reste désactivé avec la triche.
-- **Les codes de triche ne sont utilisés que là où ils correspondent.** Si un fichier ne correspond pas au jeu, celui-ci démarre sans et un message vous le dit. Cela devrait corriger le plantage au démarrage de Choo-Choo Charles.
-- **Fichier d'échange sur les petits disques système.** Les gros jeux y manquaient de mémoire après quelques minutes. Il fait maintenant 4, 3 ou 2 Go selon la place, et un message prévient s'il n'y a pas de place.
-- **Supprimer les shaders compilés** d'un seul jeu : sélectionnez-le et appuyez sur OPTIONS. L'export des shaders sur USB inclut maintenant les jeux lancés avec triche.
-- **Manette :** l'émulateur ne se ferme plus quand la manette est réattribuée pendant qu'un bouton est maintenu.
+- **Corrigé : grandes formes et couleurs fausses** qui pouvaient apparaître avec la mémoire partagée avec le GPU, par exemple dans DREDGE.
+- **Plus rapide dans les scènes chargées.** Un deuxième cœur du processeur prépare maintenant les dessins : DREDGE passe d'environ 32 à 34 IPS dans ses vues les plus lentes. Rien ne change dans les scènes légères. C'est lié à **Thread d'envoi GPU** dans les réglages du jeu ; désactivez-le si un jeu pose problème.
+- **Génération d'images** (dans les réglages du jeu, désactivée par défaut) : dessine une image de plus entre deux images du jeu. C'est plus fluide, mais le jeu lui-même n'est pas plus rapide. Idéal pour les jeux entre 25 et 50 IPS.
+- **Réglage du ventilateur** (Paramètres > Système > Ventilateur) : il peut accélérer plus tôt, à 70, 65 ou 60 °C. La console reste plus fraîche, mais fait plus de bruit.
+- **Les fichiers des jeux sont toujours lus en entier.** Une lecture coupée est maintenant terminée.
+- **Nouvelle page À propos.**
 
 Pour mettre à jour depuis la 1.0.3 ou avant, lancez la mise à jour une fois à la main, car l'ancienne mise à jour du logiciel n'y arrive pas : activez SSH dans les Paramètres, connectez-vous avec `ssh ps5@<adresse de la PS4>` (mot de passe `ps5` si vous ne l'avez pas changé) et lancez
 
@@ -201,7 +202,7 @@ Pour mettre à jour depuis la 1.0.3 ou avant, lancez la mise à jour une fois à
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-Elle installe toutes les mises à jour manquantes (depuis la 1.0.0 ou la 1.0.1, cela inclut les paquets du navigateur de la 1.0.2, environ 110 Mo), puis redémarrez depuis l'écran d'accueil. À partir de la 1.0.4, la mise à jour du logiciel dans les Paramètres fonctionne. Les nouvelles installations utilisent le `ps5-ps4-rootfs.tar.xz` de la version 1.0.20.
+Elle installe toutes les mises à jour manquantes (depuis la 1.0.0 ou la 1.0.1, cela inclut les paquets du navigateur de la 1.0.2, environ 110 Mo), puis redémarrez depuis l'écran d'accueil. À partir de la 1.0.4, la mise à jour du logiciel dans les Paramètres fonctionne. Les nouvelles installations utilisent le `ps5-ps4-rootfs.tar.xz` de la version 1.0.21.
 
 ## Organisation du projet
 

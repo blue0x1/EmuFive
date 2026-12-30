@@ -135,18 +135,18 @@ This project contains no PS5 system software and no games. Use only games you ow
 | Game | Console | EmuFive | Result |
 |---|---|---|---|
 | God of War Sons of Sparta | PS4 Pro | 1.0.0 | Playable, about 40 FPS and more |
-| Hollow Knight: Silksong | PS4 Pro | 1.0.1 | Playable, 60 FPS |
+| Hollow Knight: Silksong | PS4 Pro | 1.0.20 | Playable, 60 FPS |
 | Plants vs. Zombies: Replanted | PS4 Pro | 1.0.4 | Playable, locked 60 FPS |
 | Vampire Survivors | PS4 Slim | 1.0.4 | Playable, stable 60 FPS |
 | God of War Sons of Sparta | PS4 Slim | 1.0.6 | Runs, 20–30 FPS, unstable |
 | Golfing Over It with Alva Majo | PS4 Slim | 1.0.6 | Playable |
 | My Little Puppy | PS4 Slim | 1.0.6 | Runs, 3–15 FPS (20–25 in empty areas) |
-| DREDGE | PS4 Pro | 1.0.18 | Playable, 30–43 FPS |
+| DREDGE | PS4 Pro | 1.0.21 | Playable, 33–59 FPS |
 | Mundaun | PS4 Pro | 1.0.8 | Runs; colours are wrong (too bright, shifted) and menus stutter |
 | Animal Well | PS4 Pro | 1.0.9 | Playable, 42–44 FPS |
 | Teardown | PS4 Pro | 1.0.18 | Runs, about 18 FPS in game with GPU-shared memory |
 | Teardown | PS4 Slim | 1.0.9 | Runs, about 15 FPS on small maps, 1–4 on large maps |
-| Invincible VS | PS4 Pro | 1.0.18 | Runs, 16–20 FPS standing in a fight, 10–13 in action with stutters (picture sharpness 60%); Conquest is black on the right side |
+| Invincible VS | PS4 Pro | 1.0.21 | Runs, 10–15 FPS in a fight with frame generation on, with stutters; Conquest is black on the right side |
 | Blue Prince | PS4 Pro | 1.0.10 | Playable, about 25 FPS |
 | Wytchwood | PS4 Pro | 1.0.10 | Playable, stable 30 FPS |
 | Hades II | PS4 Slim | 1.0.10 | Runs, 20–25 FPS in game (10–15 in menus), stutters |
@@ -216,13 +216,14 @@ Tested a game? Open an [issue](https://github.com/blue0x1/EmuFive/issues) with t
 
 ## Changelog
 
-### 1.0.20 (2026-12-29)
+### 1.0.21 (2026-12-30)
 
-- **Games with cheats start more reliably.** They now get an empty network of their own instead of none at all, which should fix It Takes Two closing at the start (not confirmed yet). Cheats still can't reach the internet or your home network, and online play stays off while cheats are on.
-- **Cheats are only used where they fit.** If a cheat file doesn't match the game, the game starts without it and a message tells you. This should fix the crash at the start of Choo-Choo Charles.
-- **Swap file on small system disks.** Big games ran out of memory there after a few minutes. It is now 4, 3 or 2 GB, whatever fits, and a message tells you if there is no room.
-- **Delete compiled shaders** for one game: select it, press OPTIONS. Exporting shaders to USB now includes games that ran with cheats.
-- **Controller:** the emulator no longer closes when the controller is reassigned while a button is held.
+- **Fixed: big wrong shapes and wrong colors** that could appear with GPU-shared memory on, for example in DREDGE.
+- **Faster in busy scenes.** A second CPU core now prepares the draws: DREDGE went from about 32 to 34 FPS in its slowest views. Light scenes stay the same. It belongs to **GPU submit thread** in the game's settings; turn that off if a game has trouble.
+- **Frame generation** (in the game's settings, off by default): draws an extra picture between every two of the game. It looks smoother, but the game itself isn't faster. Best for games with 25 to 50 FPS.
+- **Fan setting** (Settings > System > Fan): the fan can start earlier, at 70, 65 or 60 °C. That's cooler, but louder.
+- **Game files are always read completely.** A read that was cut short is now finished.
+- **New About page.**
 
 To update from 1.0.3 or earlier, start the update once by hand, since the old Software update cannot: turn on SSH in Settings, connect with `ssh ps5@<PS4 address>` (password `ps5` unless you changed it) and run
 
@@ -230,7 +231,7 @@ To update from 1.0.3 or earlier, start the update once by hand, since the old So
 sudo systemd-run --unit=emufive-update --collect /opt/ps5-on-ps4/bin/ps5-update install
 ```
 
-It installs every update you are missing (from 1.0.0 or 1.0.1 that includes 1.0.2's browser packages, about 110 MB), then restart from the home screen. From 1.0.4 on, Software update in Settings works. New installs use the `ps5-ps4-rootfs.tar.xz` of the 1.0.20 release.
+It installs every update you are missing (from 1.0.0 or 1.0.1 that includes 1.0.2's browser packages, about 110 MB), then restart from the home screen. From 1.0.4 on, Software update in Settings works. New installs use the `ps5-ps4-rootfs.tar.xz` of the 1.0.21 release.
 
 ## Project layout
 
