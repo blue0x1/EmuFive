@@ -218,8 +218,8 @@ Tested a game? Open an [issue](https://github.com/blue0x1/EmuFive/issues) with t
 
 ### 1.0.21 (2026-12-30)
 
-- **Fixed: big wrong shapes and wrong colors** that could appear with GPU-shared memory on, for example in DREDGE.
-- **Faster in busy scenes.** A second CPU core now prepares the draws: DREDGE went from about 32 to 34 FPS in its slowest views. Light scenes stay the same. It belongs to **GPU submit thread** in the game's settings; turn that off if a game has trouble.
+- **Fixed: big wrong shapes and wrong colors** that could appear with GPU-shared memory on.
+- **Faster in busy scenes.** A second CPU core now prepares the draws. Light scenes stay the same. It belongs to **GPU submit thread** in the game's settings; turn that off if a game has trouble.
 - **Frame generation** (in the game's settings, off by default): draws an extra picture between every two of the game. It looks smoother, but the game itself isn't faster. Best for games with 25 to 50 FPS.
 - **Fan setting** (Settings > System > Fan): the fan can start earlier, at 70, 65 or 60 °C. That's cooler, but louder.
 - **Game files are always read completely.** A read that was cut short is now finished.

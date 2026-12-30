@@ -189,8 +189,8 @@ Este proyecto no contiene software de sistema de PS5 ni juegos. Usa solo juegos 
 
 ### 1.0.21 (2026-12-30)
 
-- **Corregido: formas grandes y colores incorrectos** que podían aparecer con la memoria compartida con la GPU, por ejemplo en DREDGE.
-- **Más rápido en escenas cargadas.** Un segundo núcleo de la CPU prepara ahora los dibujos: DREDGE pasó de unos 32 a 34 FPS en sus vistas más lentas. Las escenas ligeras no cambian. Va con **Hilo de envío de GPU** en los ajustes del juego; desactívalo si un juego da problemas.
+- **Corregido: formas grandes y colores incorrectos** que podían aparecer con la memoria compartida con la GPU.
+- **Más rápido en escenas cargadas.** Un segundo núcleo de la CPU prepara ahora los dibujos. Las escenas ligeras no cambian. Va con **Hilo de envío de GPU** en los ajustes del juego; desactívalo si un juego da problemas.
 - **Generación de fotogramas** (en los ajustes del juego, desactivada por defecto): dibuja una imagen extra entre cada dos del juego. Se ve más fluido, pero el juego en sí no va más rápido. Ideal para juegos de 25 a 50 FPS.
 - **Ajuste del ventilador** (Ajustes > Sistema > Ventilador): puede acelerar antes, a 70, 65 o 60 °C. La consola está más fresca, pero hace más ruido.
 - **Los archivos de los juegos siempre se leen completos.** Una lectura cortada ahora se termina.

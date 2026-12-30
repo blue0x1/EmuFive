@@ -189,8 +189,8 @@ Ein Spiel getestet? Eröffne ein [Issue](https://github.com/blue0x1/EmuFive/issu
 
 ### 1.0.21 (2026-12-30)
 
-- **Behoben: große falsche Formen und falsche Farben**, die mit gemeinsamem GPU-Speicher auftreten konnten, zum Beispiel in DREDGE.
-- **Schneller in vollen Szenen.** Ein zweiter CPU-Kern bereitet jetzt die Zeichenbefehle vor: DREDGE stieg in den langsamsten Ansichten von etwa 32 auf 34 FPS. In leichten Szenen ändert sich nichts. Das gehört zu **GPU-Sende-Thread** in den Spieleinstellungen; schalte es aus, wenn ein Spiel Probleme macht.
+- **Behoben: große falsche Formen und falsche Farben**, die mit gemeinsamem GPU-Speicher auftreten konnten.
+- **Schneller in vollen Szenen.** Ein zweiter CPU-Kern bereitet jetzt die Zeichenbefehle vor. In leichten Szenen ändert sich nichts. Das gehört zu **GPU-Sende-Thread** in den Spieleinstellungen; schalte es aus, wenn ein Spiel Probleme macht.
 - **Zwischenbilder erzeugen** (in den Spieleinstellungen, standardmäßig aus): zeichnet ein zusätzliches Bild zwischen je zwei Bildern des Spiels. Es sieht flüssiger aus, das Spiel selbst wird aber nicht schneller. Am besten für Spiele mit 25 bis 50 FPS.
 - **Lüftereinstellung** (Einstellungen > System > Lüfter): Der Lüfter kann früher anlaufen, bei 70, 65 oder 60 °C. Das ist kühler, aber lauter.
 - **Spieldateien werden immer vollständig gelesen.** Ein abgebrochener Lesevorgang wird jetzt zu Ende geführt.

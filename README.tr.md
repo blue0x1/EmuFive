@@ -189,8 +189,8 @@ Bir oyun mu denediniz? Oyunu, oyun kimliğini, konsol modelinizi, EmuFive sürü
 
 ### 1.0.21 (2026-12-30)
 
-- **Düzeltildi: büyük yanlış şekiller ve yanlış renkler.** GPU ile paylaşılan bellek açıkken, örneğin DREDGE'de görülebiliyordu.
-- **Yoğun sahnelerde daha hızlı.** Artık ikinci bir CPU çekirdeği çizimleri hazırlıyor: DREDGE en yavaş görünümlerinde yaklaşık 32'den 34 FPS'ye çıktı. Hafif sahneler aynı kalıyor. Oyun ayarlarındaki **GPU gönderim iş parçacığı** ile birlikte çalışır; bir oyun sorun çıkarırsa kapatın.
+- **Düzeltildi: büyük yanlış şekiller ve yanlış renkler.** GPU ile paylaşılan bellek açıkken görülebiliyordu.
+- **Yoğun sahnelerde daha hızlı.** Artık ikinci bir CPU çekirdeği çizimleri hazırlıyor. Hafif sahneler aynı kalıyor. Oyun ayarlarındaki **GPU gönderim iş parçacığı** ile birlikte çalışır; bir oyun sorun çıkarırsa kapatın.
 - **Kare üretimi** (oyun ayarlarında, varsayılan olarak kapalı): oyunun her iki karesi arasına fazladan bir kare çizer. Daha akıcı görünür ama oyunun kendisi hızlanmaz. 25 ile 50 FPS arasındaki oyunlar için en uygunudur.
 - **Fan ayarı** (Ayarlar > Sistem > Fan): fan daha erken, 70, 65 veya 60 °C'de hızlanabilir. Konsol daha serin olur ama daha çok ses çıkarır.
 - **Oyun dosyaları artık her zaman tam okunuyor.** Yarıda kesilen okuma tamamlanıyor.

@@ -189,8 +189,8 @@ Testou um jogo? Abra uma [issue](https://github.com/blue0x1/EmuFive/issues) com 
 
 ### 1.0.21 (2026-12-30)
 
-- **Corrigido: formas grandes e cores erradas** que podiam aparecer com a memória compartilhada com a GPU, por exemplo em DREDGE.
-- **Mais rápido em cenas cheias.** Um segundo núcleo da CPU agora prepara os desenhos: DREDGE passou de cerca de 32 para 34 FPS nas vistas mais lentas. As cenas leves continuam iguais. Faz parte de **Thread de envio da GPU** nas configurações do jogo; desative se um jogo tiver problemas.
+- **Corrigido: formas grandes e cores erradas** que podiam aparecer com a memória compartilhada com a GPU.
+- **Mais rápido em cenas cheias.** Um segundo núcleo da CPU agora prepara os desenhos. As cenas leves continuam iguais. Faz parte de **Thread de envio da GPU** nas configurações do jogo; desative se um jogo tiver problemas.
 - **Geração de quadros** (nas configurações do jogo, desativada por padrão): desenha uma imagem extra entre cada duas do jogo. Fica mais fluido, mas o jogo em si não fica mais rápido. Ideal para jogos de 25 a 50 FPS.
 - **Ajuste da ventoinha** (Configurações > Sistema > Ventoinha): ela pode acelerar mais cedo, a 70, 65 ou 60 °C. O console fica mais frio, mas faz mais barulho.
 - **Os arquivos dos jogos são sempre lidos por completo.** Uma leitura interrompida agora é concluída.
