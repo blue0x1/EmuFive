@@ -262,6 +262,8 @@ It installs every update you are missing (from 1.0.0 or 1.0.1 that includes 1.0.
 
 If EmuFive is useful to you, you can support the project with Bitcoin:
 
+<img src="assets/btc-qr.png" alt="Bitcoin QR code" width="160">
+
 BTC: `bc1qurykr6wjwsajpatrsyhmvutz3xy526jumncm4l`
 
 ## License
